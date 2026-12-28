@@ -395,7 +395,8 @@ def codex():
                         minutes = w.get("window_minutes") or 0
                         label = WEEK if minutes == 10080 else f"{round(minutes / 60)}h"
                         out.append(quota(label, 100 - w["used_percent"], w["resets_at"], minutes * 60))
-                return out
+                if out:  # a record with no windows (primary and secondary both null) says nothing: keep looking
+                    return out
     raise LookupError
 
 def agy_run(*args):
