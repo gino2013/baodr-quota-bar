@@ -27,6 +27,8 @@ Tools you don't have are hidden. Tested on macOS only.
 
 ## Using it
 
+![demo, English](mods/quota-bar/demo.en.gif)
+
 ![demo](mods/quota-bar/demo.gif)
 
 - Colors by percent left: green 70% or more, yellow 40–69, orange 15–39, red below 15.
