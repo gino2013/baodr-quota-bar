@@ -465,7 +465,13 @@ def pace(history, key, q):
     lines = [verdict]
     safe = q["left"] * unit / max(remain, unit)
     now_rate = rate * unit
-    lines.append(f"目前每{per} {now_rate:.0f}%，可用到每{per} {safe:.0f}%" if ZH else f"now {now_rate:.0f}%/{per}, can afford {safe:.0f}%/{per}")
+    # Both are percent of this window's whole quota per hour (per day for windows longer than a day):
+    # how fast it goes now, and the most that still lasts until the reset.
+    label = q["label"]
+    quota_name = f"{label}額度" if label in ("月", "週") else f" {label} 額度"
+    a = "an" if per == "hour" else "a"
+    lines.append(f"照現在速度：每{per}用掉{quota_name}的 {now_rate:.0f}%" if ZH else f"at this pace: {now_rate:.0f}% of the quota {a} {per}")
+    lines.append(f"要撐到重置：每{per}最多用 {safe:.0f}%" if ZH else f"to last until reset: at most {safe:.0f}% {a} {per}")
     left_text = f"{int(remain // 86400)} 天 {int(remain % 86400 // 3600)} 小時" if ZH else f"{int(remain // 86400)}d {int(remain % 86400 // 3600)}h"
     if remain < 86400:
         left_text = f"{int(remain // 3600)} 小時 {int(remain % 3600 // 60)} 分" if ZH else f"{int(remain // 3600)}h {int(remain % 3600 // 60)}m"

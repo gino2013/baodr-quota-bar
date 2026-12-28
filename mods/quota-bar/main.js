@@ -130,7 +130,7 @@ export default class QuotaBar extends View {
     return h_flex().size_full().px(14).gap(22).items_center().justify_end().bg(t.chrome).border_t(1).border_color(t.border).text_size(15)
       .when(Boolean(note), el => el.child(div().text_color(t.muted).child(note)))
       .children((this.usage ?? []).map(p => h_flex().id(p.name).gap(10).items_center()
-        .on_click(() => openOverlay({ mod: "quota-bar", props: { detail: p.name, zh, sort: this.sort, icons: this.icons, data: p }, kind: "popup", width: 340, height: p.sessions?.length || p.others?.length ? 640 : 320 }))
+        .on_click(() => openOverlay({ mod: "quota-bar", props: { detail: p.name, zh, sort: this.sort, icons: this.icons, data: p }, kind: "popup", width: 340, height: p.sessions?.length || p.others?.length ? 640 : 360 }))
         .child(this.title(p.name))
         .children(p.quotas.map(q => this.quota(q)))
         .when(Boolean(p.current), el => el.child(div().text_color(t.muted).child(`${this.zh ? "最近對話" : "last chat"} ≈${p.current.pct}%`)))
