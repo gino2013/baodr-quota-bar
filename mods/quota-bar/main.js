@@ -1,7 +1,9 @@
 import { View, div } from "gpui-kit";
-import { h_flex } from "gpui-base";
-import { exec, appHome, theme, checking } from "herdr";
+import { h_flex, v_flex } from "gpui-base";
+import { exec, appHome, theme, checking, props, openOverlay } from "herdr";
 
+const NAME_COLORS = { Claude: "#e8825f", Codex: "#5fb3ff", Antigravity: "#ff7ab8" };
+const LEVEL_COLORS = { fast: "#ff4444", tight: "#ff9a2e", ok: "#7ee081" };
 const tier = n => n >= 70 ? "#7ee081" : n >= 40 ? "#ffd84d" : n >= 15 ? "#ff9a2e" : "#ff4444";
 
 export default class QuotaBar extends View {
@@ -11,31 +13,50 @@ export default class QuotaBar extends View {
     cx.timer.every(30000, cx => this.load(cx));
   }
 
-  load(cx) {
+  load(cx, lang) {
     cx.spawn(async cx => {
-      const r = await exec("python3", [`${appHome()}/mods/quota-bar/usage.py`]);
-      this.usage = r.code === 0 ? r.stdout.trim() : null;
+      const r = await exec("python3", [`${appHome()}/mods/quota-bar/usage.py`, ...(props()?.zh ? ["--zh"] : []), ...(lang ? ["--lang", lang] : [])]);
+      const out = r.code === 0 ? JSON.parse(r.stdout) : null;
+      this.usage = out?.tools;
+      this.zh = out?.zh ?? this.zh;
+      this.failed = r.code !== 0;
       cx.notify();
     });
   }
 
   quota(q) {
-    return h_flex().gap(4).text_color(tier(Number(q.match(/(\d+)%/)?.[1])))
-      .children(q.split(/(\d+%)/).map(x => x.trim()).filter(Boolean).map(x => x.endsWith("%")
-        ? div().font_bold().text_size(18).child(x)
-        : div().when(x === "週", el => el.text_size(13.5)).when(x.startsWith("↻"), el => el.opacity(0.8)).child(x)));
+    return h_flex().gap(4).items_center().text_color(tier(q.left))
+      .child(div().text_size(14).child(q.label))
+      .child(div().font_bold().text_size(17).child(`${q.left}%`))
+      .when(q.level === "fast", el => el.child(div().text_color(LEVEL_COLORS.fast).child("⚠")))
+      .when(Boolean(q.reset), el => el.child(div().opacity(0.8).child(`↻${q.reset}`)));
+  }
+
+  // The popup a click on a tool opens: every window of that tool, with its trend.
+  detail(t) {
+    const p = (this.usage ?? []).find(p => p.name === props().detail);
+    return v_flex().size_full().p(14).gap(10).bg(t.popover).text_size(14)
+      .child(div().font_bold().text_color(NAME_COLORS[props().detail]).child(props().detail))
+      .when(!p?.quotas.length, el => el.child(div().text_color(t.muted).child(p ? (this.zh ? "還沒有資料" : "no data yet") : "…")))
+      .children((p?.quotas ?? []).map(q => v_flex().gap(2)
+        .child(this.quota(q))
+        .children(q.lines.map((line, i) => div().text_color(i === 0 && q.level ? LEVEL_COLORS[q.level] : t.muted).when(i === 0, el => el.font_bold()).child(line)))));
   }
 
   render() {
     const t = theme();
-    const parts = this.usage ? this.usage.replace(/^剩 /, "").split("  |  ") : [];
-    return h_flex().size_full().px(14).gap(18).items_center().justify_end().bg(t.chrome).border_t(1).border_color(t.border).text_size(16)
-      .when(!this.usage, el => el.child(div().text_color(t.muted).child("quota ?")))
-      .children(parts.map(part => {
-        const [, name, rest] = part.match(/^(\S+) (.*)$/);
-        return h_flex().gap(8)
-          .child(div().font_bold().text_color(name === "Claude" ? "#e8825f" : "#5fb3ff").child(name))
-          .children(rest.split(" · ").map(q => this.quota(q)));
-      }));
+    if (props()?.detail) return this.detail(t);
+    const zh = this.zh ?? Boolean(props()?.zh);
+    const note = this.failed ? (zh ? "額度：python3 執行失敗" : "quota: python3 failed") : !this.usage ? (zh ? "讀取額度…" : "quota…") : !this.usage.length ? (zh ? "額度：沒找到支援的工具" : "quota: no supported tool found") : null;
+    return h_flex().size_full().px(14).gap(22).items_center().justify_end().bg(t.chrome).border_t(1).border_color(t.border).text_size(15)
+      .when(Boolean(note), el => el.child(div().text_color(t.muted).child(note)))
+      .children((this.usage ?? []).map(p => h_flex().id(p.name).gap(10).items_center()
+        .on_click(() => openOverlay({ mod: "quota-bar", props: { detail: p.name, zh }, kind: "popup", width: 300, height: 320 }))
+        .child(div().font_bold().text_color(NAME_COLORS[p.name]).child(p.name))
+        .children(p.quotas.map(q => this.quota(q)))
+        .when(!p.quotas.length, el => el.child(div().text_color(t.muted).child(zh ? "還沒有資料" : "no data yet")))))
+      .child(div().id("lang").px(6).rounded(4).border(1).border_color(t.border).text_size(12).text_color(t.muted)
+        .on_click((_e, cx) => this.load(cx, zh ? "en" : "zh"))
+        .child(zh ? "EN" : "中"));
   }
 }
