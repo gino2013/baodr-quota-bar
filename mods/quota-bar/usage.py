@@ -1,6 +1,7 @@
 # Prints Claude / Codex / Antigravity quota left, and how fast it is going, as JSON. `--zh` for Chinese.
 import calendar, glob, json, os, re, shutil, sqlite3, subprocess, sys, tempfile, time
 
+sys.dont_write_bytecode = True  # a run as root must not leave files the app user cannot replace
 HOME = os.path.expanduser("~")
 CACHE = HOME + "/.cache/herdr-quota-bar"
 # Language: --lang zh|en (the bar's button) is remembered; otherwise the saved one, else --zh.
@@ -89,12 +90,21 @@ def spend():
     except Exception:
         c = {"start": start, "base": None, "total": 0, "at": 0}
     if time.time() - c["at"] > 300:
-        out = subprocess.run(["nice", "-n", "19", "ccusage", "daily", "--since", time.strftime("%Y%m%d", time.localtime(start)), "--json"],
-                             capture_output=True, text=True, timeout=120).stdout
-        c["total"] = sum(d["totalCost"] for d in json.loads(out)["daily"])
-        if c["base"] is None:
-            c["base"] = c["total"] - SEEN_USD
-        c["at"] = time.time()
+        # Herdr starts us with a short PATH: add where npm / nvm / Homebrew put ccusage and node
+        dirs = sorted(glob.glob(HOME + "/.nvm/versions/node/*/bin")) + ["/opt/homebrew/bin", "/usr/local/bin"]
+        env = dict(os.environ, PATH=os.pathsep.join(dirs + [os.environ.get("PATH", "")]))
+        try:
+            out = subprocess.run(["nice", "-n", "19", "ccusage", "daily", "--since", time.strftime("%Y%m%d", time.localtime(start)), "--json"],
+                             capture_output=True, text=True, timeout=120, env=env).stdout
+            c["total"] = sum(d["totalCost"] for d in json.loads(out)["daily"])
+        except Exception:  # ccusage missing / slow: show the last known number, retry soon
+            c["at"] = time.time() - 240
+            if c["base"] is None:
+                raise
+        else:
+            if c["base"] is None:
+                c["base"] = c["total"] - SEEN_USD
+            c["at"] = time.time()
         json.dump(c, open(f, "w"))
     used = c["total"] - c["base"]
     q = quota("月" if ZH else "mo", max(0, 100 - used / CAP_USD * 100), end, end - start)
