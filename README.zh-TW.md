@@ -50,7 +50,7 @@ sudo find ~/.claude/projects -type f -exec chmod +a "user:$USER allow read,reada
 用量列要知道現在登入的是哪個帳號,不然切帳號後會一直顯示舊帳號的數字。Herdr 常常讀不到 `~/.claude.json`(只有執行 Claude Code 的使用者能讀),所以讓 Claude Code 的 statusline 把 email 寫到 Herdr 讀得到的檔案。在 `~/.claude/settings.json` 的 `statusLine` 指令裡,`tee` 前面加上:
 
 ```sh
-mkdir -p ~/.cache/herdr-quota-bar; grep -m1 -o '"emailAddress": *"[^"]*"' ~/.claude.json | cut -d\" -f4 > ~/.cache/herdr-quota-bar/acct; tee ~/.claude/statusline_input.json
+mkdir -p ~/.cache/herdr-quota-bar; jq -r '.oauthAccount.emailAddress // empty' ~/.claude.json > ~/.cache/herdr-quota-bar/acct; tee ~/.claude/statusline_input.json
 ```
 
 用量列也從 `~/.claude/statusline_input.json` 讀 5h／週額度,所以 `tee` 一定要寫這個檔(如果你有自己的 statusline 指令,接在後面用 `| 你的指令`)。

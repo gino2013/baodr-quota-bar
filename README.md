@@ -50,7 +50,7 @@ sudo find ~/.claude/projects -type f -exec chmod +a "user:$USER allow read,reada
 The bar needs to know which Claude account is logged in, or after you switch it keeps showing the old account's numbers. `~/.claude.json` often can't be read by Herdr (it is private to whoever runs Claude Code), so have Claude Code's status line write the email to a file Herdr can read. In `~/.claude/settings.json`, put this before the `tee` in your `statusLine` command:
 
 ```sh
-mkdir -p ~/.cache/herdr-quota-bar; grep -m1 -o '"emailAddress": *"[^"]*"' ~/.claude.json | cut -d\" -f4 > ~/.cache/herdr-quota-bar/acct; tee ~/.claude/statusline_input.json
+mkdir -p ~/.cache/herdr-quota-bar; jq -r '.oauthAccount.emailAddress // empty' ~/.claude.json > ~/.cache/herdr-quota-bar/acct; tee ~/.claude/statusline_input.json
 ```
 
 The bar also reads the rate limits from `~/.claude/statusline_input.json`, so `tee` must write it (add `| your-statusline-command` after it if you use one).
