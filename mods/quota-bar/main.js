@@ -39,6 +39,14 @@ export default class QuotaBar extends View {
       .child(div().font_family("Helvetica Neue").font_bold().text_size(17).text_color(NAME_COLORS[name]).child(name));
   }
 
+  session(r) {
+    return v_flex()
+      .child(h_flex().gap(8).justify_between()
+        .child(div().child(r.name))
+        .child(div().font_family("Helvetica Neue").child(`${r.tokens} ≈${r.pct}%`)))
+      .when(Boolean(r.about), el => el.child(div().text_color(theme().muted).text_size(12).child(r.about)));
+  }
+
   // The popup a click on a tool opens: every window of that tool, with its trend.
   detail(t) {
     const p = (this.usage ?? []).find(p => p.name === props().detail);
@@ -47,7 +55,10 @@ export default class QuotaBar extends View {
       .when(!p?.quotas.length, el => el.child(div().text_color(t.muted).child(p ? (this.zh ? "還沒有資料" : "no data yet") : "…")))
       .children((p?.quotas ?? []).map(q => v_flex().gap(2)
         .child(this.quota(q))
-        .children(q.lines.map((line, i) => div().text_color(i === 0 && q.level ? LEVEL_COLORS[q.level] : t.muted).when(i === 0, el => el.font_bold()).child(line)))));
+        .children(q.lines.map((line, i) => div().text_color(i === 0 && q.level ? LEVEL_COLORS[q.level] : t.muted).when(i === 0, el => el.font_bold()).child(line)))))
+      .when(Boolean(p?.sessions?.length), el => el.child(v_flex().gap(2)
+        .child(div().text_color(t.muted).child(this.zh ? "本 5h 各對話（估算）" : "this 5h by session (est.)"))
+        .children(p.sessions.map(r => this.session(r)))));
   }
 
   render() {
@@ -58,9 +69,10 @@ export default class QuotaBar extends View {
     return h_flex().size_full().px(14).gap(22).items_center().justify_end().bg(t.chrome).border_t(1).border_color(t.border).text_size(15)
       .when(Boolean(note), el => el.child(div().text_color(t.muted).child(note)))
       .children((this.usage ?? []).map(p => h_flex().id(p.name).gap(10).items_center()
-        .on_click(() => openOverlay({ mod: "quota-bar", props: { detail: p.name, zh, icons: props()?.icons }, kind: "popup", width: 300, height: 320 }))
+        .on_click(() => openOverlay({ mod: "quota-bar", props: { detail: p.name, zh, icons: props()?.icons }, kind: "popup", width: 340, height: p.sessions ? 560 : 320 }))
         .child(this.title(p.name, props()?.icons))
         .children(p.quotas.map(q => this.quota(q)))
+        .when(Boolean(p.current), el => el.child(div().text_color(t.muted).child(`${this.zh ? "最近對話" : "last chat"} ${p.current.tokens} ≈${p.current.pct}%`)))
         .when(!p.quotas.length, el => el.child(div().text_color(t.muted).child(zh ? "還沒有資料" : "no data yet")))))
       .child(div().id("lang").px(6).rounded(4).border(1).border_color(t.border).text_size(12).text_color(t.muted)
         .on_click((_e, cx) => this.load(cx, zh ? "en" : "zh"))

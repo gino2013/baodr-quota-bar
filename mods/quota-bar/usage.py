@@ -1,5 +1,5 @@
 # Prints Claude / Codex / Antigravity quota left, and how fast it is going, as JSON. `--zh` for Chinese.
-import calendar, glob, json, os, shutil, subprocess, sys, tempfile, time
+import calendar, glob, json, os, re, shutil, subprocess, sys, tempfile, time
 
 HOME = os.path.expanduser("~")
 CACHE = HOME + "/.cache/herdr-quota-bar"
@@ -35,6 +35,54 @@ def claude():
         rl = load("claude")
     return [quota(label, 100 - rl[key]["used_percentage"], rl[key]["resets_at"], seconds)
             for key, label, seconds in (("five_hour", "5h", 18000), ("seven_day", WEEK, 604800)) if rl.get(key)]
+
+def sessions(left, reset):
+    """Tokens each Claude Code session used in the current 5h window, and its estimated share of the quota."""
+    start, found, seen = reset - 18000, {}, set()
+    # ponytail: rereads every transcript touched in the window on each call; cache by mtime if it gets slow.
+    for f in glob.glob(HOME + "/.claude/projects/**/*.jsonl", recursive=True):
+        try:  # transcripts written under sudo are closed to other users
+            if os.path.getmtime(f) < start:
+                continue
+            lines = open(f, errors="ignore").readlines()
+        except OSError:
+            return []  # shares worked out from only part of the chats would be too high
+        for line in lines:
+            if not any(k in line for k in ('"usage"', '-title"', '"lastPrompt"')):
+                continue
+            try:
+                d = json.loads(line)
+                sid = d.get("sessionId")
+                s = found.setdefault(sid, {"tokens": 0, "weight": 0, "last": "", "title": "", "prompt": "", "about": ""})
+                s["title"] = d.get("customTitle") or d.get("aiTitle") or s["title"]
+                s["prompt"] = d.get("lastPrompt") or s["prompt"]
+                # "ok", "2" or a slash command says nothing about the chat: keep the last real request.
+                said = " ".join(re.sub(r"\[Image #\d+\]", "", d.get("lastPrompt") or "").split())
+                if len(said) >= 8 and not said.startswith("/"):
+                    s["about"] = said
+                m = d.get("message")
+                u = m.get("usage") if isinstance(m, dict) else None
+                at = d.get("timestamp", "")
+                # One reply spans several lines, and a branched session copies its parent's: count each once.
+                if not u or m.get("id") in seen or calendar.timegm(time.strptime(at[:19], "%Y-%m-%dT%H:%M:%S")) < start:
+                    continue
+                seen.add(m.get("id"))
+                i, o, r, w = (u.get(k) or 0 for k in ("input_tokens", "output_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"))
+                # ponytail: API price ratios stand in for how the plan counts; tune here if the estimate drifts.
+                model = next((v for k, v in (("haiku", 0.33), ("opus", 1.67), ("fable", 3.3)) if k in m.get("model", "")), 1)
+                s["tokens"] += i + o + r + w
+                s["weight"] += model * (i + 5 * o + 0.1 * r + 2 * w)
+                s["last"] = max(s["last"], at)
+            except (ValueError, KeyError, AttributeError):
+                continue
+    total = sum(s["weight"] for s in found.values())
+    short = lambda n: f"{n / 1e6:.1f}M" if n >= 1e6 else f"{round(n / 1e3)}k"
+    hhmm = lambda t: time.strftime("%H:%M", time.localtime(calendar.timegm(time.strptime(t[:19], "%Y-%m-%dT%H:%M:%S"))))
+    # The time tells branched sessions apart: they share a title.
+    return [{"name": f"{hhmm(s['last'])} " + " ".join((s["title"] or s["prompt"] or str(sid)[:8]).split())[:14], "tokens": short(s["tokens"]),
+             "about": s["about"][:22],
+             "pct": round(s["weight"] / total * (100 - left), 1), "last": s["last"]}
+            for sid, s in sorted(found.items(), key=lambda x: -x[1]["weight"]) if s["tokens"]]
 
 def codex():
     files = sorted(glob.glob(HOME + "/.codex/sessions/*/*/*/*.jsonl"), key=os.path.getmtime, reverse=True)
@@ -143,5 +191,10 @@ for name, installed, fn in (("Claude", os.path.isdir(HOME + "/.claude"), claude)
         for q in quotas:
             pace(history, f"{name} {q['label']}", q)
         result.append({"name": name, "quotas": quotas})
+        five = next((q for q in quotas if q["label"] == "5h" and q["at"]), None)
+        if name == "Claude" and five:
+            rows = sessions(five["left"], five["at"])
+            result[-1]["sessions"] = rows[:5]
+            result[-1]["current"] = max(rows, key=lambda r: r["last"], default=None)
 save("history", history)
 print(json.dumps({"zh": ZH, "tools": result}, ensure_ascii=False))

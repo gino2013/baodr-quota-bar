@@ -35,3 +35,10 @@ Tools you don't have are hidden. Tested on macOS only.
 Optional icons: put `Claude.png`, `Codex.png`, `Antigravity.png` in `icons/` and add `"icons": true` to the block props.
 
 Themes and backgrounds: [herdr-themes](https://github.com/gino2013/herdr-themes)
+
+**Claude per chat:** click Claude to see the five chats that used the most in this 5 h window, each with its title, your last request, tokens and an estimated share. It reads `~/.claude/projects` on this machine only. If you run Claude Code with `sudo`, those logs are closed to the app; on macOS you can grant your account read access:
+
+```sh
+sudo find ~/.claude/projects -type d -exec chmod +a "user:$USER allow list,search,readattr,readextattr,readsecurity,file_inherit,directory_inherit" {} +
+sudo find ~/.claude/projects -type f -exec chmod +a "user:$USER allow read,readattr,readextattr,readsecurity" {} +
+```

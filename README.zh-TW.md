@@ -35,3 +35,10 @@ cp -R herdr-quota-bar/mods/quota-bar ~/.config/herdr-app/mods/
 想加小圖示：把 `Claude.png`、`Codex.png`、`Antigravity.png` 放進 `icons/`，並在區塊 props 加上 `"icons": true`。
 
 換主題和背景：[herdr-themes](https://github.com/gino2013/herdr-themes)
+
+**Claude 各對話用量：** 點 Claude 可看這 5 小時用最多的五個對話：標題、你最近交代的事、token 數和估算占比。只讀本機的 `~/.claude/projects`。如果用 `sudo` 執行 Claude Code，App 讀不到這些紀錄；macOS 可以這樣給自己的帳號讀取權限：
+
+```sh
+sudo find ~/.claude/projects -type d -exec chmod +a "user:$USER allow list,search,readattr,readextattr,readsecurity,file_inherit,directory_inherit" {} +
+sudo find ~/.claude/projects -type f -exec chmod +a "user:$USER allow read,readattr,readextattr,readsecurity" {} +
+```
