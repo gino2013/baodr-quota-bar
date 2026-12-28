@@ -5,6 +5,8 @@ import { exec, appHome, theme, checking, props, openOverlay } from "herdr";
 const LEVELS = [5, 10, 20, 30];  // how many chats the popup lists: the "more" button steps through these
 const NAME_COLORS = { Claude: "#e8825f", Codex: "#5fb3ff", Antigravity: "#ff7ab8" };
 const LEVEL_COLORS = { fast: "#ff4444", tight: "#ff9a2e", ok: "#7ee081" };
+// ls•••14@gmail.com: keep the first two and last two characters of the name part.
+const mask = a => String(a ?? "").replace(/^([^@]+)@/, (_m, n) => (n.length <= 4 ? n[0] + "•••" : n.slice(0, 2) + "•••" + n.slice(-2)) + "@");
 const tier = n => n >= 70 ? "#7ee081" : n >= 40 ? "#ffd84d" : n >= 15 ? "#ff9a2e" : "#ff4444";
 
 export default class QuotaBar extends View {
@@ -34,6 +36,12 @@ export default class QuotaBar extends View {
       .child(div().font_family("Helvetica Neue").font_bold().text_size(big ? 22 : 17).child(`${q.left}%`))
       .when(q.level === "fast", el => el.child(div().text_color(LEVEL_COLORS.fast).child("⚠")))
       .when(Boolean(q.reset), el => el.child(big ? div().font_bold().text_size(17).child(`↻${q.reset}`) : div().opacity(0.8).child(`↻${q.reset}`)));
+  }
+
+  // A track with a fill for the share of quota left, same colour as the number.
+  qbar(q) {
+    const t = theme();
+    return div().w(300).h(5).rounded(3).bg(t.border).child(div().w(Math.max(3, Math.round(300 * q.left / 100))).h(5).rounded(3).bg(tier(q.left)));
   }
 
   // A tool's name, with its icon before it unless icons are hidden.
@@ -86,13 +94,13 @@ export default class QuotaBar extends View {
       .child(this.title(props().detail))
       .when(others.length > 0, el => el.child(this.button("accounts", this.others ? (zh ? "回目前帳號" : "this account") : (zh ? `其他帳號（${others.length}）` : `other accounts (${others.length})`), null, () => { this.others = !this.others; })));
     const box = v_flex().size_full().p(14).gap(10).bg(t.popover).text_size(14).child(head)
-      .when(Boolean(p?.account), el => el.child(div().text_color(t.muted).text_size(12).child(this.others ? (zh ? `目前：${p.account}` : `now: ${p.account}`) : p.account)));
+      .when(Boolean(p?.account), el => el.child(div().text_color(t.muted).text_size(12).child(this.others ? (zh ? `目前：${mask(p.account)}` : `now: ${mask(p.account)}`) : mask(p.account))));
     // Other accounts: what each showed the last time it was signed in.
     if (this.others) return box.child(v_flex().id("others").gap(14).flex_1().min_h(0).overflow_y_scroll()
       .children(others.map(o => v_flex().gap(4)
-        .child(div().font_bold().child(o.account))
+        .child(div().font_bold().child(mask(o.account)))
         .child(div().text_color(t.muted).text_size(12).child(zh ? `記錄於 ${o.seen}` : `seen ${o.seen}`))
-        .child(h_flex().gap(14).flex_wrap().children(o.quotas.map(q => this.quota(q, true)))))));
+        .child(v_flex().gap(6).children(o.quotas.map(q => v_flex().gap(2).child(this.quota(q, true)).child(this.qbar(q))))))));
     return box
       .child(h_flex().gap(6)
         .child(this.button("pick", this.zh ? "換成我的圖" : "use my image", ["--pick-icon", props().detail]))
@@ -101,6 +109,7 @@ export default class QuotaBar extends View {
       .when(!p?.quotas.length, el => el.child(div().text_color(t.muted).child(p ? (this.zh ? "還沒有資料" : "no data yet") : "…")))
       .children((p?.quotas ?? []).map(q => v_flex().gap(2)
         .child(this.quota(q, true))
+        .child(this.qbar(q))
         .children(q.lines.map((line, i) => div().text_color(i === 0 && q.level ? LEVEL_COLORS[q.level] : t.muted).when(i === 0, el => el.font_bold()).child(line)))))
       .when(rows.length > 0, el => el.child(h_flex().gap(8).items_center().justify_between()
         .child(div().font_bold().child(zh ? `誰用掉最多（${p.window}，估算）` : `who used the most (${p.window}, est.)`))
