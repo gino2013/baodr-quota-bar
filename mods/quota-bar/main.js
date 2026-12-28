@@ -28,7 +28,7 @@ export default class QuotaBar extends View {
   quota(q, big) {
     return h_flex().gap(4).items_center().text_color(tier(q.left))
       .child(div().text_size(14).child(q.label))
-      .child(div().font_family("Helvetica Neue").font_bold().text_size(big ? 22 : 17).child(q.spend != null ? `$${q.spend}` : `${q.left}%`))
+      .child(div().font_family("Helvetica Neue").font_bold().text_size(big ? 22 : 17).child(`${q.left}%`))
       .when(q.level === "fast", el => el.child(div().text_color(LEVEL_COLORS.fast).child("⚠")))
       .when(Boolean(q.reset), el => el.child(big ? div().font_bold().text_size(17).child(`↻${q.reset}`) : div().opacity(0.8).child(`↻${q.reset}`)));
   }

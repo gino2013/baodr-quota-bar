@@ -65,24 +65,34 @@ def save(name, data):
 def load(name):
     return json.load(open(f"{CACHE}/{name}.json"))
 
+CAP_USD, SEEN_USD = 100, 0.51  # company account: $100 a month (resets 1st 00:00 UTC); $0.51 was already used when we started counting
+
 def spend():
-    """Accounts billed by usage (enterprise) have no % limits: show $ spent today / this month, from ccusage, cached 10 min."""
+    """Accounts billed by usage (enterprise) have no % limits: show what is left of CAP_USD this month, from ccusage, cached 10 min.
+    ccusage can't tell accounts apart, so we count only the growth since the first call this month."""
+    import calendar, subprocess
+    u = time.gmtime()
+    start = calendar.timegm((u.tm_year, u.tm_mon, 1, 0, 0, 0))
+    end = calendar.timegm((u.tm_year + (u.tm_mon == 12), u.tm_mon % 12 + 1, 1, 0, 0, 0))
     f = CACHE + "/spend.json"
     try:
-        if time.time() - os.path.getmtime(f) < 600:
-            return json.load(open(f))
+        c = json.load(open(f))
+        if c["start"] != start:
+            raise ValueError
     except Exception:
-        pass
-    import subprocess
-    now = time.localtime()
-    out = subprocess.run(["ccusage", "daily", "--since", time.strftime("%Y%m01", now), "--json"],
-                         capture_output=True, text=True, timeout=120).stdout
-    days = json.loads(out)["daily"]
-    today = sum(d["totalCost"] for d in days if d["date"] == time.strftime("%Y-%m-%d", now))
-    res = [{"label": "今日" if ZH else "today", "spend": round(today, 2), "left": 100, "reset": "", "at": 0, "seconds": 0},
-           {"label": "本月" if ZH else "month", "spend": round(sum(d["totalCost"] for d in days), 2), "left": 100, "reset": "", "at": 0, "seconds": 0}]
-    save("spend", res)
-    return res
+        c = {"start": start, "base": None, "total": 0, "at": 0}
+    if time.time() - c["at"] > 600:
+        out = subprocess.run(["ccusage", "daily", "--since", time.strftime("%Y%m%d", time.localtime(start)), "--json"],
+                             capture_output=True, text=True, timeout=120).stdout
+        c["total"] = sum(d["totalCost"] for d in json.loads(out)["daily"])
+        if c["base"] is None:
+            c["base"] = c["total"] - SEEN_USD
+        c["at"] = time.time()
+        json.dump(c, open(f, "w"))
+    used = c["total"] - c["base"]
+    q = quota("月" if ZH else "mo", max(0, 100 - used / CAP_USD * 100), end, end - start)
+    q["spent"] = round(used, 2)
+    return [q]
 
 def claude():
     try:
