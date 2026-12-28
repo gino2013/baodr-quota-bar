@@ -68,7 +68,7 @@ def load(name):
 CAP_USD, SEEN_USD = 100, 0.51  # company account: $100 a month (resets 1st 00:00 UTC); $0.51 was already used when we started counting
 
 def spend():
-    """Accounts billed by usage (enterprise) have no % limits: show what is left of CAP_USD this month, from ccusage, cached 1 min.
+    """Accounts billed by usage (enterprise) have no % limits: show what is left of CAP_USD this month, from ccusage, cached 5 min.
     ccusage can't tell accounts apart, so we count only the growth since the first call this month."""
     import calendar, subprocess
     u = time.gmtime()
@@ -81,8 +81,8 @@ def spend():
             raise ValueError
     except Exception:
         c = {"start": start, "base": None, "total": 0, "at": 0}
-    if time.time() - c["at"] > 60:
-        out = subprocess.run(["ccusage", "daily", "--since", time.strftime("%Y%m%d", time.localtime(start)), "--json"],
+    if time.time() - c["at"] > 300:
+        out = subprocess.run(["nice", "-n", "19", "ccusage", "daily", "--since", time.strftime("%Y%m%d", time.localtime(start)), "--json"],
                              capture_output=True, text=True, timeout=120).stdout
         c["total"] = sum(d["totalCost"] for d in json.loads(out)["daily"])
         if c["base"] is None:
