@@ -33,3 +33,5 @@ Tools you don't have are hidden. Tested on macOS only.
 - The `中` / `EN` button switches language.
 
 Optional icons: put `Claude.png`, `Codex.png`, `Antigravity.png` in `icons/` and add `"icons": true` to the block props.
+
+Themes and backgrounds: [herdr-themes](https://github.com/gino2013/herdr-themes)

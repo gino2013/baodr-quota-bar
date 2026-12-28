@@ -33,3 +33,5 @@ cp -R herdr-quota-bar/mods/quota-bar ~/.config/herdr-app/mods/
 - 右邊的 `中`／`EN` 按鈕切換語言。
 
 想加小圖示：把 `Claude.png`、`Codex.png`、`Antigravity.png` 放進 `icons/`，並在區塊 props 加上 `"icons": true`。
+
+換主題和背景：[herdr-themes](https://github.com/gino2013/herdr-themes)
