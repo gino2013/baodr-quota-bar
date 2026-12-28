@@ -44,3 +44,15 @@ Themes and backgrounds: [herdr-themes](https://github.com/gino2013/herdr-themes)
 sudo find ~/.claude/projects -type d -exec chmod +a "user:$USER allow list,search,readattr,readextattr,readsecurity,file_inherit,directory_inherit" {} +
 sudo find ~/.claude/projects -type f -exec chmod +a "user:$USER allow read,readattr,readextattr,readsecurity" {} +
 ```
+
+## Switching Claude accounts (or an enterprise account with a $ budget)
+
+The bar needs to know which Claude account is logged in, or after you switch it keeps showing the old account's numbers. `~/.claude.json` often can't be read by Herdr (it is private to whoever runs Claude Code), so have Claude Code's status line write the email to a file Herdr can read. In `~/.claude/settings.json`, put this before the `tee` in your `statusLine` command:
+
+```sh
+mkdir -p ~/.cache/herdr-quota-bar; grep -m1 -o '"emailAddress": *"[^"]*"' ~/.claude.json | cut -d\" -f4 > ~/.cache/herdr-quota-bar/acct; tee ~/.claude/statusline_input.json
+```
+
+The bar also reads the rate limits from `~/.claude/statusline_input.json`, so `tee` must write it (add `| your-statusline-command` after it if you use one).
+
+Accounts billed by usage (enterprise, no 5h / weekly limits) show "month N%" left of a monthly budget. Edit `CAP_USD` and `SEEN_USD` near the top of `spend()` in `usage.py`. The spend comes from [ccusage](https://github.com/ryoppippi/ccusage), so install it (`npm i -g ccusage`); it cannot tell accounts apart, so it counts only what was spent since the first run each month, starting from `SEEN_USD` (what the admin page already showed). It is recalculated every 5 minutes at the lowest priority.

@@ -44,3 +44,15 @@ cp -R herdr-quota-bar/mods/quota-bar ~/.config/herdr-app/mods/
 sudo find ~/.claude/projects -type d -exec chmod +a "user:$USER allow list,search,readattr,readextattr,readsecurity,file_inherit,directory_inherit" {} +
 sudo find ~/.claude/projects -type f -exec chmod +a "user:$USER allow read,readattr,readextattr,readsecurity" {} +
 ```
+
+## 切換 Claude 帳號(或按用量計費的公司帳號)
+
+用量列要知道現在登入的是哪個帳號,不然切帳號後會一直顯示舊帳號的數字。Herdr 常常讀不到 `~/.claude.json`(只有執行 Claude Code 的使用者能讀),所以讓 Claude Code 的 statusline 把 email 寫到 Herdr 讀得到的檔案。在 `~/.claude/settings.json` 的 `statusLine` 指令裡,`tee` 前面加上:
+
+```sh
+mkdir -p ~/.cache/herdr-quota-bar; grep -m1 -o '"emailAddress": *"[^"]*"' ~/.claude.json | cut -d\" -f4 > ~/.cache/herdr-quota-bar/acct; tee ~/.claude/statusline_input.json
+```
+
+用量列也從 `~/.claude/statusline_input.json` 讀 5h／週額度,所以 `tee` 一定要寫這個檔(如果你有自己的 statusline 指令,接在後面用 `| 你的指令`)。
+
+按用量計費的帳號(公司帳號,沒有 5h／週額度)會顯示「月 N%」,代表每月預算還剩多少。預算在 `usage.py` 的 `spend()` 上方改 `CAP_USD` 和 `SEEN_USD`。花費由 [ccusage](https://github.com/ryoppippi/ccusage) 算(請先 `npm i -g ccusage`),它分不出帳號,所以只算每月第一次執行後新增的花費,起點是 `SEEN_USD`(後台已顯示的金額)。每 5 分鐘用最低優先權重算一次。
