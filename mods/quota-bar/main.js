@@ -9,7 +9,7 @@ const tier = n => n >= 70 ? "#7ee081" : n >= 40 ? "#ffd84d" : n >= 15 ? "#ff9a2e
 export default class QuotaBar extends View {
   init(_props, cx) {
     if (checking()) return;
-    if (props()?.data) return;  // a popup gets the bar's numbers with it: no second slow run
+    if (props()?.data) { this.zh = Boolean(props().zh); this.sort = props().sort; return; }  // a popup gets the bar's numbers, language and sort order with it: no second slow run
     this.load(cx);
     cx.timer.every(40000, cx => this.load(cx));
   }
@@ -55,29 +55,31 @@ export default class QuotaBar extends View {
         .child([r.open ? null : (this.zh ? "沒開著" : "closed"), r.when, r.about].filter(Boolean).join(" · ")));
   }
 
-  button(id, label, args) {
+  // `now` flips the screen at once; the slow python run then fills in the real numbers.
+  button(id, label, args, now) {
     const t = theme();
     return div().id(id).px(6).rounded(4).border(1).border_color(t.border).text_size(12).text_color(t.muted)
-      .on_click((_e, cx) => this.load(cx, ...args))
+      .on_click((_e, cx) => { now?.(); cx.notify(); this.load(cx, ...args); })
       .child(label);
   }
 
   // The popup a click on a tool opens: every window of that tool, with its trend.
   detail(t) {
     const p = (this.usage ?? []).find(p => p.name === props().detail) ?? props().data;
+    const rows = [...(p?.sessions ?? [])].sort(this.sort === "time" ? (a, b) => b.last - a.last : (a, b) => b.pct - a.pct).slice(0, 5);
     return v_flex().size_full().p(14).gap(10).bg(t.popover).text_size(14)
       .child(this.title(props().detail))
       .child(h_flex().gap(6)
         .child(this.button("pick", this.zh ? "換成我的圖" : "use my image", ["--pick-icon", props().detail]))
         .child(this.button("reset", this.zh ? "還原頭像" : "default icon", ["--reset-icon", props().detail]))
-        .child(this.button("sort", this.sort === "time" ? (this.zh ? "改依用量排序" : "sort by usage") : (this.zh ? "改依時間排序" : "sort by time"), ["--toggle-sort"])))
+        .child(this.button("sort", this.sort === "time" ? (this.zh ? "改依用量排序" : "sort by usage") : (this.zh ? "改依時間排序" : "sort by time"), ["--toggle-sort"], () => { this.sort = this.sort === "time" ? "usage" : "time"; })))
       .when(!p?.quotas.length, el => el.child(div().text_color(t.muted).child(p ? (this.zh ? "還沒有資料" : "no data yet") : "…")))
       .children((p?.quotas ?? []).map(q => v_flex().gap(2)
         .child(this.quota(q, true))
         .children(q.lines.map((line, i) => div().text_color(i === 0 && q.level ? LEVEL_COLORS[q.level] : t.muted).when(i === 0, el => el.font_bold()).child(line)))))
-      .when(Boolean(p?.sessions?.length), el => el.child(v_flex().gap(8)
+      .when(rows.length > 0, el => el.child(v_flex().gap(8)
         .child(div().font_bold().child(this.zh ? `誰用掉最多（${p.window}，估算）` : `who used the most (${p.window}, est.)`))
-        .children(p.sessions.map(r => this.session(r, p.sessions[0].pct, NAME_COLORS[p.name])))));
+        .children(rows.map(r => this.session(r, Math.max(...rows.map(x => x.pct)), NAME_COLORS[p.name])))));
   }
 
   render() {
@@ -88,12 +90,12 @@ export default class QuotaBar extends View {
     return h_flex().size_full().px(14).gap(22).items_center().justify_end().bg(t.chrome).border_t(1).border_color(t.border).text_size(15)
       .when(Boolean(note), el => el.child(div().text_color(t.muted).child(note)))
       .children((this.usage ?? []).map(p => h_flex().id(p.name).gap(10).items_center()
-        .on_click(() => openOverlay({ mod: "quota-bar", props: { detail: p.name, zh, data: p }, kind: "popup", width: 340, height: p.sessions?.length ? 640 : 320 }))
+        .on_click(() => openOverlay({ mod: "quota-bar", props: { detail: p.name, zh, sort: this.sort, data: p }, kind: "popup", width: 340, height: p.sessions?.length ? 640 : 320 }))
         .child(this.title(p.name))
         .children(p.quotas.map(q => this.quota(q)))
         .when(Boolean(p.current), el => el.child(div().text_color(t.muted).child(`${this.zh ? "最近對話" : "last chat"} ≈${p.current.pct}%`)))
         .when(!p.quotas.length, el => el.child(div().text_color(t.muted).child(zh ? "還沒有資料" : "no data yet")))))
       .child(this.button("icons", zh ? "頭像" : "icons", ["--toggle-icons"]))
-      .child(this.button("lang", zh ? "EN" : "中", ["--lang", zh ? "en" : "zh"]));
+      .child(this.button("lang", zh ? "EN" : "中", ["--lang", zh ? "en" : "zh"], () => { this.zh = !zh; }));
   }
 }

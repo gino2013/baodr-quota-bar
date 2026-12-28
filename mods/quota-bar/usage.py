@@ -367,19 +367,18 @@ def antigravity_chats(start):
     return found
 
 def breakdown(found, used):
-    """The five heaviest chats and each one's estimated share of the quota used, plus the latest one."""
+    """The thirty heaviest chats (the popup sorts them and shows five) and each one's estimated share of the quota used, plus the latest one."""
     total = sum(s["weight"] for s in found.values())
     hhmm = lambda t: time.strftime("%H:%M" if time.time() - t < 86400 else "%m/%d", time.localtime(t))
     rows = []
-    by_time = os.path.exists(CACHE + "/sort-time")  # the popup's button flips this
-    for s in sorted(found.values(), key=(lambda s: -s["last"]) if by_time else (lambda s: -s["weight"])):
+    for s in sorted(found.values(), key=lambda s: -s["weight"]):
         if s["tokens"]:
             title = " ".join(s["title"].split())[:18] or s.get("id", "")
             # An open chat goes by its tab's name; a closed one by its title.
             rows.append({"name": s.get("tab") or title, "when": hhmm(s["last"]), "open": bool(s.get("tab")),
                          "about": (("" if s["about"].startswith(title) else s["about"]) or (" ".join(s["title"].split()) if s.get("tab") else ""))[:26],
                          "pct": round(s["weight"] / total * used, 1), "last": s["last"]})
-    return rows[:5], max(rows, key=lambda r: r["last"], default=None)
+    return rows[:30], max(rows, key=lambda r: r["last"], default=None)
 
 def codex():
     files = sorted(glob.glob(HOME + "/.codex/sessions/*/*/*/*.jsonl"), key=os.path.getmtime, reverse=True)
