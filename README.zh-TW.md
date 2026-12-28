@@ -31,3 +31,5 @@ cp -R herdr-quota-bar/mods/quota-bar ~/.config/herdr-app/mods/
 - 點任一個工具，看用得太快還是很充裕、照這速度何時用完。
 - ⚠ 代表這個週期撐不到重置就會用完。
 - 右邊的 `中`／`EN` 按鈕切換語言。
+
+想加小圖示：把 `Claude.png`、`Codex.png`、`Antigravity.png` 放進 `icons/`，並在區塊 props 加上 `"icons": true`。

@@ -1,4 +1,4 @@
-import { View, div } from "gpui-kit";
+import { View, div, image } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { exec, appHome, theme, checking, props, openOverlay } from "herdr";
 
@@ -27,16 +27,23 @@ export default class QuotaBar extends View {
   quota(q) {
     return h_flex().gap(4).items_center().text_color(tier(q.left))
       .child(div().text_size(14).child(q.label))
-      .child(div().font_bold().text_size(17).child(`${q.left}%`))
+      .child(div().font_family("Helvetica Neue").font_bold().text_size(17).child(`${q.left}%`))
       .when(q.level === "fast", el => el.child(div().text_color(LEVEL_COLORS.fast).child("⚠")))
       .when(Boolean(q.reset), el => el.child(div().opacity(0.8).child(`↻${q.reset}`)));
+  }
+
+  // A tool's name; with `icons: true` in the block's props, icons/<name>.png goes before it.
+  title(name, icons) {
+    return h_flex().gap(5).items_center()
+      .when(Boolean(icons), el => el.child(image(`mods/quota-bar/icons/${name}.png`).size(22)))
+      .child(div().font_family("Helvetica Neue").font_bold().text_size(17).text_color(NAME_COLORS[name]).child(name));
   }
 
   // The popup a click on a tool opens: every window of that tool, with its trend.
   detail(t) {
     const p = (this.usage ?? []).find(p => p.name === props().detail);
     return v_flex().size_full().p(14).gap(10).bg(t.popover).text_size(14)
-      .child(div().font_bold().text_color(NAME_COLORS[props().detail]).child(props().detail))
+      .child(this.title(props().detail, props().icons))
       .when(!p?.quotas.length, el => el.child(div().text_color(t.muted).child(p ? (this.zh ? "還沒有資料" : "no data yet") : "…")))
       .children((p?.quotas ?? []).map(q => v_flex().gap(2)
         .child(this.quota(q))
@@ -51,8 +58,8 @@ export default class QuotaBar extends View {
     return h_flex().size_full().px(14).gap(22).items_center().justify_end().bg(t.chrome).border_t(1).border_color(t.border).text_size(15)
       .when(Boolean(note), el => el.child(div().text_color(t.muted).child(note)))
       .children((this.usage ?? []).map(p => h_flex().id(p.name).gap(10).items_center()
-        .on_click(() => openOverlay({ mod: "quota-bar", props: { detail: p.name, zh }, kind: "popup", width: 300, height: 320 }))
-        .child(div().font_bold().text_color(NAME_COLORS[p.name]).child(p.name))
+        .on_click(() => openOverlay({ mod: "quota-bar", props: { detail: p.name, zh, icons: props()?.icons }, kind: "popup", width: 300, height: 320 }))
+        .child(this.title(p.name, props()?.icons))
         .children(p.quotas.map(q => this.quota(q)))
         .when(!p.quotas.length, el => el.child(div().text_color(t.muted).child(zh ? "還沒有資料" : "no data yet")))))
       .child(div().id("lang").px(6).rounded(4).border(1).border_color(t.border).text_size(12).text_color(t.muted)

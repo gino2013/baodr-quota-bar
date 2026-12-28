@@ -31,3 +31,5 @@ Tools you don't have are hidden. Tested on macOS only.
 - Click a tool to see whether you are going too fast or have plenty, and when it runs out at this speed.
 - ⚠ means that window will run out before it resets.
 - The `中` / `EN` button switches language.
+
+Optional icons: put `Claude.png`, `Codex.png`, `Antigravity.png` in `icons/` and add `"icons": true` to the block props.
