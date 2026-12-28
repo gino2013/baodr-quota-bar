@@ -65,12 +65,37 @@ def save(name, data):
 def load(name):
     return json.load(open(f"{CACHE}/{name}.json"))
 
+def spend():
+    """Accounts billed by usage (enterprise) have no % limits: show $ spent today / this month, from ccusage, cached 10 min."""
+    f = CACHE + "/spend.json"
+    try:
+        if time.time() - os.path.getmtime(f) < 600:
+            return json.load(open(f))
+    except Exception:
+        pass
+    import subprocess
+    now = time.localtime()
+    out = subprocess.run(["ccusage", "daily", "--since", time.strftime("%Y%m01", now), "--json"],
+                         capture_output=True, text=True, timeout=120).stdout
+    days = json.loads(out)["daily"]
+    today = sum(d["totalCost"] for d in days if d["date"] == time.strftime("%Y-%m-%d", now))
+    res = [{"label": "今日" if ZH else "today", "spend": round(today, 2), "left": 100, "reset": "", "at": 0, "seconds": 0},
+           {"label": "本月" if ZH else "month", "spend": round(sum(d["totalCost"] for d in days), 2), "left": 100, "reset": "", "at": 0, "seconds": 0}]
+    save("spend", res)
+    return res
+
 def claude():
     try:
+        acct = json.load(open(HOME + "/.claude.json"))["oauthAccount"]["emailAddress"]
+    except Exception:
+        acct = ""
+    try:
         rl = json.load(open(HOME + "/.claude/statusline_input.json"))["rate_limits"]
-        save("claude", rl)
-    except Exception:  # a new session has no rate_limits yet: keep the last one
+        save("claude", dict(rl, acct=acct))
+    except Exception:  # a new session has no rate_limits yet: keep the last one, but never another account's
         rl = load("claude")
+        if rl.get("acct", acct) != acct:
+            return spend()
     return [quota(label, 100 - rl[key]["used_percentage"], rl[key]["resets_at"], seconds)
             for key, label, seconds in (("five_hour", "5h", 18000), ("seven_day", WEEK, 604800)) if rl.get(key)]
 
