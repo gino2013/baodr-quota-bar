@@ -59,4 +59,4 @@ Accounts billed by usage (enterprise, no 5h / weekly limits) show "month N%" lef
 
 ## Chats are listed per account, and can be sorted
 
-"Who used the most" only lists chats of the Claude account that is signed in now (transcripts carry an `accountUuid`; chats without one are left out because their owner is unknown). The monthly budget is counted the same way: `ccusage` is given only this account's transcripts. The popup has a button to sort the list by usage or by time.
+"Who used the most" only lists chats of the Claude account that is signed in now (transcripts carry an `accountUuid`; chats without one are left out because their owner is unknown). The monthly budget is counted the same way: `ccusage` is given only this account's transcripts. The popup has a button to sort the list by usage or by time. It lists 5 chats; "more" shows 10, 20, then up to 30, and the list scrolls with the wheel or with the ▲ / ▼ buttons.

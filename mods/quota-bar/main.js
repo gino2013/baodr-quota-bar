@@ -1,7 +1,8 @@
 import { View, div, image } from "gpui-kit";
-import { h_flex, v_flex } from "gpui-base";
+import { h_flex, v_flex, ScrollHandle } from "gpui-base";
 import { exec, appHome, theme, checking, props, openOverlay } from "herdr";
 
+const LEVELS = [5, 10, 20, 30];  // how many chats the popup lists: the "more" button steps through these
 const NAME_COLORS = { Claude: "#e8825f", Codex: "#5fb3ff", Antigravity: "#ff7ab8" };
 const LEVEL_COLORS = { fast: "#ff4444", tight: "#ff9a2e", ok: "#7ee081" };
 const tier = n => n >= 70 ? "#7ee081" : n >= 40 ? "#ffd84d" : n >= 15 ? "#ff9a2e" : "#ff4444";
@@ -9,7 +10,7 @@ const tier = n => n >= 70 ? "#7ee081" : n >= 40 ? "#ffd84d" : n >= 15 ? "#ff9a2e
 export default class QuotaBar extends View {
   init(_props, cx) {
     if (checking()) return;
-    if (props()?.data) { this.zh = Boolean(props().zh); this.sort = props().sort; return; }  // a popup gets the bar's numbers, language and sort order with it: no second slow run
+    if (props()?.data) { this.zh = Boolean(props().zh); this.sort = props().sort; this.lv = 0; this.scroll = ScrollHandle.new(); return; }  // a popup gets the bar's numbers, language and sort order with it: no second slow run
     this.load(cx);
     cx.timer.every(40000, cx => this.load(cx));
   }
@@ -55,18 +56,31 @@ export default class QuotaBar extends View {
         .child([r.open ? null : (this.zh ? "沒開著" : "closed"), r.when, r.about].filter(Boolean).join(" · ")));
   }
 
+  // Move the chat list three rows up or down from what is on screen now (wheel scrolling included).
+  // ponytail: rows are taken as equal height; that is close enough for a three-row step.
+  step(n, by) {
+    const row = this.scroll.content_size().height / n, top = this.scroll.offset().y, view = this.scroll.viewport_size().height;
+    const first = Math.floor(top / row), last = Math.max(first, Math.ceil((top + view) / row) - 1);
+    this.scroll.scroll_to_item(by < 0 ? Math.max(0, first + by) : Math.min(n - 1, last + by));
+  }
+
   // `now` flips the screen at once; the slow python run then fills in the real numbers.
   button(id, label, args, now) {
     const t = theme();
     return div().id(id).px(6).rounded(4).border(1).border_color(t.border).text_size(12).text_color(t.muted)
-      .on_click((_e, cx) => { now?.(); cx.notify(); this.load(cx, ...args); })
+      .on_click((_e, cx) => { now?.(); cx.notify(); if (args) this.load(cx, ...args); })
       .child(label);
   }
 
   // The popup a click on a tool opens: every window of that tool, with its trend.
   detail(t) {
     const p = (this.usage ?? []).find(p => p.name === props().detail) ?? props().data;
-    const rows = [...(p?.sessions ?? [])].sort(this.sort === "time" ? (a, b) => b.last - a.last : (a, b) => b.pct - a.pct).slice(0, 5);
+    const all = [...(p?.sessions ?? [])].sort(this.sort === "time" ? (a, b) => b.last - a.last : (a, b) => b.pct - a.pct);
+    const rows = all.slice(0, LEVELS[this.lv]);
+    const zh = this.zh;
+    const more = all.length > rows.length
+      ? this.button("more", zh ? `更多（${Math.min(all.length, LEVELS[this.lv + 1])}）` : `more (${Math.min(all.length, LEVELS[this.lv + 1])})`, null, () => { this.lv += 1; })
+      : this.lv > 0 ? this.button("less", zh ? "收起" : "less", null, () => { this.lv = 0; this.scroll.scroll_to_item(0); }) : null;
     return v_flex().size_full().p(14).gap(10).bg(t.popover).text_size(14)
       .child(this.title(props().detail))
       .child(h_flex().gap(6)
@@ -77,8 +91,14 @@ export default class QuotaBar extends View {
       .children((p?.quotas ?? []).map(q => v_flex().gap(2)
         .child(this.quota(q, true))
         .children(q.lines.map((line, i) => div().text_color(i === 0 && q.level ? LEVEL_COLORS[q.level] : t.muted).when(i === 0, el => el.font_bold()).child(line)))))
-      .when(rows.length > 0, el => el.child(v_flex().gap(8)
-        .child(div().font_bold().child(this.zh ? `誰用掉最多（${p.window}，估算）` : `who used the most (${p.window}, est.)`))
+      .when(rows.length > 0, el => el.child(h_flex().gap(8).items_center().justify_between()
+        .child(div().font_bold().child(zh ? `誰用掉最多（${p.window}，估算）` : `who used the most (${p.window}, est.)`))
+        .child(h_flex().gap(6)
+          .when(Boolean(more), e => e.child(more))
+          .when(rows.length > 5, e => e
+            .child(this.button("up", "▲", null, () => this.step(rows.length, -3)))
+            .child(this.button("down", "▼", null, () => this.step(rows.length, 3)))))))
+      .when(rows.length > 0, el => el.child(v_flex().id("rows").gap(8).flex_1().min_h(0).overflow_y_scrollbar().mode("hover").track_scroll(this.scroll)
         .children(rows.map(r => this.session(r, Math.max(...rows.map(x => x.pct)), NAME_COLORS[p.name])))));
   }
 
