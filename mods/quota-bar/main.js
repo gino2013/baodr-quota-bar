@@ -13,12 +13,13 @@ export default class QuotaBar extends View {
     cx.timer.every(30000, cx => this.load(cx));
   }
 
-  load(cx, lang) {
+  load(cx, ...args) {
     cx.spawn(async cx => {
-      const r = await exec("python3", [`${appHome()}/mods/quota-bar/usage.py`, ...(props()?.zh ? ["--zh"] : []), ...(lang ? ["--lang", lang] : [])]);
+      const r = await exec("python3", [`${appHome()}/mods/quota-bar/usage.py`, ...(props()?.zh ? ["--zh"] : []), ...args], { timeout: 120000 });
       const out = r.code === 0 ? JSON.parse(r.stdout) : null;
       this.usage = out?.tools;
       this.zh = out?.zh ?? this.zh;
+      this.icons = out?.icons ?? this.icons;
       this.failed = r.code !== 0;
       cx.notify();
     });
@@ -32,10 +33,11 @@ export default class QuotaBar extends View {
       .when(Boolean(q.reset), el => el.child(div().opacity(0.8).child(`↻${q.reset}`)));
   }
 
-  // A tool's name; with `icons: true` in the block's props, icons/<name>.png goes before it.
-  title(name, icons) {
+  // A tool's name, with its icon before it unless icons are hidden.
+  title(name) {
+    const icon = this.icons?.[name];
     return h_flex().gap(5).items_center()
-      .when(Boolean(icons), el => el.child(image(`mods/quota-bar/icons/${name}.png`).size(22)))
+      .when(Boolean(icon), el => el.child(image(icon).size(22)))
       .child(div().font_family("Helvetica Neue").font_bold().text_size(17).text_color(NAME_COLORS[name]).child(name));
   }
 
@@ -47,11 +49,21 @@ export default class QuotaBar extends View {
       .when(Boolean(r.about), el => el.child(div().text_color(theme().muted).text_size(12).child(r.about)));
   }
 
+  button(id, label, args) {
+    const t = theme();
+    return div().id(id).px(6).rounded(4).border(1).border_color(t.border).text_size(12).text_color(t.muted)
+      .on_click((_e, cx) => this.load(cx, ...args))
+      .child(label);
+  }
+
   // The popup a click on a tool opens: every window of that tool, with its trend.
   detail(t) {
     const p = (this.usage ?? []).find(p => p.name === props().detail);
     return v_flex().size_full().p(14).gap(10).bg(t.popover).text_size(14)
-      .child(this.title(props().detail, props().icons))
+      .child(this.title(props().detail))
+      .child(h_flex().gap(6)
+        .child(this.button("pick", this.zh ? "換成我的圖" : "use my image", ["--pick-icon", props().detail]))
+        .child(this.button("reset", this.zh ? "還原頭像" : "default icon", ["--reset-icon", props().detail])))
       .when(!p?.quotas.length, el => el.child(div().text_color(t.muted).child(p ? (this.zh ? "還沒有資料" : "no data yet") : "…")))
       .children((p?.quotas ?? []).map(q => v_flex().gap(2)
         .child(this.quota(q))
@@ -69,13 +81,12 @@ export default class QuotaBar extends View {
     return h_flex().size_full().px(14).gap(22).items_center().justify_end().bg(t.chrome).border_t(1).border_color(t.border).text_size(15)
       .when(Boolean(note), el => el.child(div().text_color(t.muted).child(note)))
       .children((this.usage ?? []).map(p => h_flex().id(p.name).gap(10).items_center()
-        .on_click(() => openOverlay({ mod: "quota-bar", props: { detail: p.name, zh, icons: props()?.icons }, kind: "popup", width: 340, height: p.sessions ? 560 : 320 }))
-        .child(this.title(p.name, props()?.icons))
+        .on_click(() => openOverlay({ mod: "quota-bar", props: { detail: p.name, zh }, kind: "popup", width: 340, height: p.sessions ? 560 : 320 }))
+        .child(this.title(p.name))
         .children(p.quotas.map(q => this.quota(q)))
         .when(Boolean(p.current), el => el.child(div().text_color(t.muted).child(`${this.zh ? "最近對話" : "last chat"} ${p.current.tokens} ≈${p.current.pct}%`)))
         .when(!p.quotas.length, el => el.child(div().text_color(t.muted).child(zh ? "還沒有資料" : "no data yet")))))
-      .child(div().id("lang").px(6).rounded(4).border(1).border_color(t.border).text_size(12).text_color(t.muted)
-        .on_click((_e, cx) => this.load(cx, zh ? "en" : "zh"))
-        .child(zh ? "EN" : "中"));
+      .child(this.button("icons", zh ? "頭像" : "icons", ["--toggle-icons"]))
+      .child(this.button("lang", zh ? "EN" : "中", ["--lang", zh ? "en" : "zh"]));
   }
 }

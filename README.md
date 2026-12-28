@@ -27,12 +27,14 @@ Tools you don't have are hidden. Tested on macOS only.
 
 ## Using it
 
+![demo](mods/quota-bar/demo.gif)
+
 - Colors by percent left: green 70% or more, yellow 40–69, orange 15–39, red below 15.
 - Click a tool to see whether you are going too fast or have plenty, and when it runs out at this speed.
 - ⚠ means that window will run out before it resets.
 - The `中` / `EN` button switches language.
 
-Optional icons: put `Claude.png`, `Codex.png`, `Antigravity.png` in `icons/` and add `"icons": true` to the block props.
+**Icons:** the "icons" button on the bar shows or hides them. Click a tool, then "use my image" to pick your own (kept on your machine) or "default icon" to restore. The three bundled icons are all rights reserved, not covered by the MIT license.
 
 Themes and backgrounds: [herdr-themes](https://github.com/gino2013/herdr-themes)
 

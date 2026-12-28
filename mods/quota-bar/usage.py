@@ -14,6 +14,44 @@ except OSError:
 WEEK = "週" if ZH else "7d"
 AGY = shutil.which("agy") or HOME + "/.local/bin/agy"
 
+# Icons: --toggle-icons shows/hides them, --pick-icon NAME asks for an image, --reset-icon NAME restores ours.
+MOD = os.path.dirname(os.path.abspath(__file__))
+CUSTOM = MOD + "/icons/custom"
+
+def arg(flag):
+    return sys.argv[sys.argv.index(flag) + 1] if flag in sys.argv else None
+
+def pick_icon(name, source=None):
+    source = source or subprocess.run(["osascript", "-e", 'POSIX path of (choose file of type {"public.image"})'],
+                                      capture_output=True, text=True).stdout.strip()
+    if not source:  # cancelled
+        return
+    os.makedirs(CUSTOM, exist_ok=True)
+    new = f"{CUSTOM}/{name}-{int(time.time())}.png"  # the app caches images by path
+    old = glob.glob(f"{CUSTOM}/{name}-*.png")
+    if subprocess.run(["sips", "-s", "format", "png", "-Z", "96", source, "--out", new], capture_output=True).returncode == 0:
+        for f in old:
+            if f != new:
+                os.remove(f)
+
+def icons():
+    if "--toggle-icons" in sys.argv:
+        os.makedirs(CACHE, exist_ok=True)
+        hidden = CACHE + "/icons-off"
+        os.remove(hidden) if os.path.exists(hidden) else open(hidden, "w").close()
+    for flag in ("--pick-icon", "--reset-icon"):
+        name = arg(flag)
+        if name in ("Claude", "Codex", "Antigravity"):
+            if flag == "--pick-icon":
+                pick_icon(name, arg("--from"))
+            else:
+                for f in glob.glob(f"{CUSTOM}/{name}-*.png"):
+                    os.remove(f)
+    if os.path.exists(CACHE + "/icons-off"):
+        return {}
+    path = lambda n: (sorted(glob.glob(f"{CUSTOM}/{n}-*.png")) or [f"{MOD}/icons/{n}.png"])[-1]
+    return {n: "mods/quota-bar/" + os.path.relpath(path(n), MOD) for n in ("Claude", "Codex", "Antigravity")}
+
 def quota(label, left, reset, seconds):
     if reset <= time.time():
         return {"label": label, "left": 100, "reset": "", "at": 0, "seconds": seconds}
@@ -197,4 +235,4 @@ for name, installed, fn in (("Claude", os.path.isdir(HOME + "/.claude"), claude)
             result[-1]["sessions"] = rows[:5]
             result[-1]["current"] = max(rows, key=lambda r: r["last"], default=None)
 save("history", history)
-print(json.dumps({"zh": ZH, "tools": result}, ensure_ascii=False))
+print(json.dumps({"zh": ZH, "icons": icons(), "tools": result}, ensure_ascii=False))

@@ -27,12 +27,14 @@ cp -R herdr-quota-bar/mods/quota-bar ~/.config/herdr-app/mods/
 
 ## 使用
 
+![demo](mods/quota-bar/demo.gif)
+
 - 顏色看剩餘百分比：綠 ≥70%、黃 40–69%、橘 15–39%、紅 <15%。
 - 點任一個工具，看用得太快還是很充裕、照這速度何時用完。
 - ⚠ 代表這個週期撐不到重置就會用完。
 - 右邊的 `中`／`EN` 按鈕切換語言。
 
-想加小圖示：把 `Claude.png`、`Codex.png`、`Antigravity.png` 放進 `icons/`，並在區塊 props 加上 `"icons": true`。
+**小頭像：** 底部的「頭像」按鈕可顯示／隱藏。點某個工具打開彈窗，「換成我的圖」可選自己的圖檔（只存在本機），「還原頭像」換回預設。內附的三張頭像版權所有，不包含在 MIT 授權內。
 
 換主題和背景：[herdr-themes](https://github.com/gino2013/herdr-themes)
 
