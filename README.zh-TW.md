@@ -38,7 +38,7 @@ cp -R herdr-quota-bar/mods/quota-bar ~/.config/herdr-app/mods/
 
 換主題和背景：[herdr-themes](https://github.com/gino2013/herdr-themes)
 
-**Claude 各對話用量：** 點 Claude 可看這 5 小時用最多的五個對話：標題、你最近交代的事、token 數和估算占比。只讀本機的 `~/.claude/projects`。如果用 `sudo` 執行 Claude Code，App 讀不到這些紀錄；macOS 可以這樣給自己的帳號讀取權限：
+**誰用掉最多：** 點 Claude、Codex 或 Antigravity，可看目前週期（該工具最短的那個）用最多的對話，最多五個：名稱、最後執行時間、你最近交代的事和估算占比。底下那一列另外顯示你最近那個 Claude 對話用掉多少。全部只在本機讀取：`~/.claude/projects`、`~/.codex`、`~/.gemini`。如果用 `sudo` 執行 Claude Code，App 讀不到這些紀錄；macOS 可以這樣給自己的帳號讀取權限：
 
 ```sh
 sudo find ~/.claude/projects -type d -exec chmod +a "user:$USER allow list,search,readattr,readextattr,readsecurity,file_inherit,directory_inherit" {} +

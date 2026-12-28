@@ -1,5 +1,5 @@
 # Prints Claude / Codex / Antigravity quota left, and how fast it is going, as JSON. `--zh` for Chinese.
-import calendar, glob, json, os, re, shutil, subprocess, sys, tempfile, time
+import calendar, glob, json, os, re, shutil, sqlite3, subprocess, sys, tempfile, time
 
 HOME = os.path.expanduser("~")
 CACHE = HOME + "/.cache/herdr-quota-bar"
@@ -74,9 +74,9 @@ def claude():
     return [quota(label, 100 - rl[key]["used_percentage"], rl[key]["resets_at"], seconds)
             for key, label, seconds in (("five_hour", "5h", 18000), ("seven_day", WEEK, 604800)) if rl.get(key)]
 
-def sessions(left, reset):
-    """Tokens each Claude Code session used in the current 5h window, and its estimated share of the quota."""
-    start, found, seen = reset - 18000, {}, set()
+def claude_chats(start):
+    """Tokens each Claude Code session used since `start`."""
+    found, seen = {}, set()
     # ponytail: rereads every transcript touched in the window on each call; cache by mtime if it gets slow.
     for f in glob.glob(HOME + "/.claude/projects/**/*.jsonl", recursive=True):
         try:  # transcripts written under sudo are closed to other users
@@ -84,7 +84,7 @@ def sessions(left, reset):
                 continue
             lines = open(f, errors="ignore").readlines()
         except OSError:
-            return []  # shares worked out from only part of the chats would be too high
+            return {}  # shares worked out from only part of the chats would be too high
         for line in lines:
             if not any(k in line for k in ('"usage"', '-title"', '"lastPrompt"')):
                 continue
@@ -113,14 +113,157 @@ def sessions(left, reset):
                 s["last"] = max(s["last"], at)
             except (ValueError, KeyError, AttributeError):
                 continue
+    tabs = claude_tabs()
+    for sid, s in found.items():
+        s["title"] = s["title"] or s["prompt"]
+        s["id"] = str(sid)[:8]
+        s["tab"] = tabs.get(sid)
+        s["last"] = calendar.timegm(time.strptime(s["last"][:19], "%Y-%m-%dT%H:%M:%S")) if s["last"] else 0
+    return found
+
+def claude_tabs():
+    """{session id: Herdr tab name} for the chats open right now; {} without Herdr."""
+    hc = shutil.which("hc") or HOME + "/.local/bin/herdr-core"
+    if not os.path.exists(hc):
+        return {}
+    try:
+        run = lambda *a: subprocess.run(a, capture_output=True, text=True, timeout=10).stdout
+        where = {}
+        for t in json.loads(run(hc, "ls"))["terminals"]:
+            where[json.loads(run(hc, "get", t["address"]))["pid"]] = t["where"].split(" / ")[-1]
+        parent = dict(map(int, line.split()) for line in run("ps", "-axo", "pid=,ppid=").splitlines())
+        out = {}
+        for f in glob.glob(HOME + "/.claude/sessions/*.json"):
+            try:
+                d = json.load(open(f))
+            except (OSError, ValueError):
+                continue
+            pid = d["pid"]
+            while pid > 1 and pid not in where:  # claude runs under the terminal's shell, sometimes via sudo
+                pid = parent.get(pid, 0)
+            if pid in where:
+                out[d["sessionId"]] = where[pid]
+        return out
+    except Exception:
+        return {}
+
+def codex_chats(start):
+    names = {}
+    try:
+        for line in open(HOME + "/.codex/session_index.jsonl", errors="ignore"):
+            d = json.loads(line)
+            names[d["id"]] = d.get("thread_name")
+    except (OSError, ValueError):
+        pass
+    found, seen = {}, set()
+    for f in glob.glob(HOME + "/.codex/sessions/*/*/*/*.jsonl"):
+        if os.path.getmtime(f) < start:
+            continue
+        sid = f[-42:-6]  # the file name ends in the thread id
+        review = names.get(sid) == "Guardian review"  # Codex checking its own commands: one row for all of them
+        if review:
+            sid = "review"
+        s = found.get(sid) or {"tokens": 0, "weight": 0, "last": 0, "title": names.get(sid) or sid[:8], "about": ""}
+        if review:
+            s["title"] = "自動審查 auto review"
+        for line in open(f, errors="ignore"):
+            if '"token_usage_record"' not in line and '"user.text"' not in line:
+                continue
+            try:
+                d = json.loads(line)
+                p, at = d["payload"], calendar.timegm(time.strptime(d["timestamp"][:19], "%Y-%m-%dT%H:%M:%S"))
+                if d["type"] == "token_usage_record":
+                    if at < start or p["response_id"] in seen:
+                        continue
+                    seen.add(p["response_id"])
+                    u = p["usage"]
+                    cached = u.get("cached_input_tokens", 0)
+                    s["tokens"] += u["total_tokens"]
+                    s["weight"] += u["input_tokens"] - cached + 0.1 * cached + 5 * u["output_tokens"]
+                    s["last"] = max(s["last"], at)
+                elif p.get("role") == "user" and not review:
+                    said = " ".join(" ".join(c.get("text", "") for c in p["content"]).split())
+                    if len(said) >= 8 and not said.startswith(("/", "<")):
+                        s["about"] = said
+            except (ValueError, KeyError, TypeError):
+                continue
+        found[sid] = s
+    return found
+
+def fields(data):
+    """A protobuf message as {field number: [values]}: enough to read token counts without its schema."""
+    out, i = {}, 0
+    def varint():
+        nonlocal i
+        n = shift = 0
+        while True:
+            byte = data[i]
+            i += 1
+            n |= (byte & 127) << shift
+            shift += 7
+            if byte < 128:
+                return n
+    while i < len(data):
+        key = varint()
+        wire = key & 7
+        if wire == 0:
+            value = varint()
+        elif wire == 2:
+            size = varint()
+            value, i = data[i:i + size], i + size
+        elif wire in (1, 5):
+            value, i = None, i + (8 if wire == 1 else 4)
+        else:
+            raise ValueError("not protobuf")
+        out.setdefault(key >> 3, []).append(value)
+    return out
+
+def antigravity_chats(start):
+    # ponytail: unpublished format (usage = field 1.4: 2 input, 3 output, 5 cached) and no time per reply,
+    # so a chat touched in the window counts whole. Unreadable replies are skipped.
+    found = {}
+    for root in glob.glob(HOME + "/.gemini/antigravity*/"):
+        titles = {}
+        try:
+            db = sqlite3.connect(f"file:{root}conversation_summaries.db?mode=ro", uri=True)
+            titles = {r[0]: r[1:] for r in db.execute("select conversation_id, title, preview from conversation_summaries")}
+        except sqlite3.Error:
+            pass
+        for f in glob.glob(root + "conversations/*.db"):
+            # Only the database and unflushed writes: merely reading it touches the -shm and empty -wal files.
+            last = max(os.path.getmtime(p) for p in (f, f + "-wal") if os.path.exists(p) and os.path.getsize(p))
+            if last < start:
+                continue
+            sid = os.path.basename(f)[:-3]
+            title, preview = titles.get(sid, ("", ""))
+            s = found[sid] = {"tokens": 0, "weight": 0, "last": last, "title": title or preview or sid[:8], "about": " ".join(preview.split()) if title else ""}
+            try:
+                rows = sqlite3.connect(f"file:{f}?mode=ro", uri=True).execute("select data from gen_metadata").fetchall()
+            except sqlite3.Error:
+                continue
+            for (data,) in rows:
+                try:
+                    u = fields(fields(fields(data)[1][0])[4][0])
+                    i, o, c = (u.get(n, [0])[0] for n in (2, 3, 5))
+                    s["tokens"] += i + o + c
+                    s["weight"] += i + 5 * o + 0.1 * c
+                except (ValueError, KeyError, IndexError, TypeError):
+                    continue
+    return found
+
+def breakdown(found, used):
+    """The five heaviest chats and each one's estimated share of the quota used, plus the latest one."""
     total = sum(s["weight"] for s in found.values())
-    short = lambda n: f"{n / 1e6:.1f}M" if n >= 1e6 else f"{round(n / 1e3)}k"
-    hhmm = lambda t: time.strftime("%H:%M", time.localtime(calendar.timegm(time.strptime(t[:19], "%Y-%m-%dT%H:%M:%S"))))
-    # The time tells branched sessions apart: they share a title.
-    return [{"name": f"{hhmm(s['last'])} " + " ".join((s["title"] or s["prompt"] or str(sid)[:8]).split())[:14], "tokens": short(s["tokens"]),
-             "about": s["about"][:22],
-             "pct": round(s["weight"] / total * (100 - left), 1), "last": s["last"]}
-            for sid, s in sorted(found.items(), key=lambda x: -x[1]["weight"]) if s["tokens"]]
+    hhmm = lambda t: time.strftime("%H:%M" if time.time() - t < 86400 else "%m/%d", time.localtime(t))
+    rows = []
+    for s in sorted(found.values(), key=lambda s: -s["weight"]):
+        if s["tokens"]:
+            title = " ".join(s["title"].split())[:18] or s.get("id", "")
+            # An open chat goes by its tab's name; a closed one by its title.
+            rows.append({"name": s.get("tab") or title, "when": hhmm(s["last"]), "open": bool(s.get("tab")),
+                         "about": (("" if s["about"].startswith(title) else s["about"]) or (" ".join(s["title"].split()) if s.get("tab") else ""))[:26],
+                         "pct": round(s["weight"] / total * used, 1), "last": s["last"]})
+    return rows[:5], max(rows, key=lambda r: r["last"], default=None)
 
 def codex():
     files = sorted(glob.glob(HOME + "/.codex/sessions/*/*/*/*.jsonl"), key=os.path.getmtime, reverse=True)
@@ -229,10 +372,17 @@ for name, installed, fn in (("Claude", os.path.isdir(HOME + "/.claude"), claude)
         for q in quotas:
             pace(history, f"{name} {q['label']}", q)
         result.append({"name": name, "quotas": quotas})
-        five = next((q for q in quotas if q["label"] == "5h" and q["at"]), None)
-        if name == "Claude" and five:
-            rows = sessions(five["left"], five["at"])
-            result[-1]["sessions"] = rows[:5]
-            result[-1]["current"] = max(rows, key=lambda r: r["last"], default=None)
+        # Per chat, over the tool's shortest window.
+        timed = sorted((q for q in quotas if q["at"]), key=lambda q: q["seconds"])
+        if timed:
+            q = timed[0]
+            try:
+                chats = {"Claude": claude_chats, "Codex": codex_chats, "Antigravity": antigravity_chats}[name]
+                rows, current = breakdown(chats(q["at"] - q["seconds"]), 100 - q["left"])
+                result[-1].update(sessions=rows, window=q["label"])
+                if name == "Claude":
+                    result[-1]["current"] = current
+            except Exception:
+                pass
 save("history", history)
 print(json.dumps({"zh": ZH, "icons": icons(), "tools": result}, ensure_ascii=False))
