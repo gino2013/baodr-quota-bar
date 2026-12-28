@@ -25,12 +25,12 @@ export default class QuotaBar extends View {
     });
   }
 
-  quota(q) {
+  quota(q, big) {
     return h_flex().gap(4).items_center().text_color(tier(q.left))
       .child(div().text_size(14).child(q.label))
-      .child(div().font_family("Helvetica Neue").font_bold().text_size(17).child(`${q.left}%`))
+      .child(div().font_family("Helvetica Neue").font_bold().text_size(big ? 22 : 17).child(`${q.left}%`))
       .when(q.level === "fast", el => el.child(div().text_color(LEVEL_COLORS.fast).child("⚠")))
-      .when(Boolean(q.reset), el => el.child(div().opacity(0.8).child(`↻${q.reset}`)));
+      .when(Boolean(q.reset), el => el.child(big ? div().font_bold().text_size(17).child(`↻${q.reset}`) : div().opacity(0.8).child(`↻${q.reset}`)));
   }
 
   // A tool's name, with its icon before it unless icons are hidden.
@@ -70,7 +70,7 @@ export default class QuotaBar extends View {
         .child(this.button("reset", this.zh ? "還原頭像" : "default icon", ["--reset-icon", props().detail])))
       .when(!p?.quotas.length, el => el.child(div().text_color(t.muted).child(p ? (this.zh ? "還沒有資料" : "no data yet") : "…")))
       .children((p?.quotas ?? []).map(q => v_flex().gap(2)
-        .child(this.quota(q))
+        .child(this.quota(q, true))
         .children(q.lines.map((line, i) => div().text_color(i === 0 && q.level ? LEVEL_COLORS[q.level] : t.muted).when(i === 0, el => el.font_bold()).child(line)))))
       .when(Boolean(p?.sessions?.length), el => el.child(v_flex().gap(8)
         .child(div().font_bold().child(this.zh ? `誰用掉最多（${p.window}，估算）` : `who used the most (${p.window}, est.)`))
