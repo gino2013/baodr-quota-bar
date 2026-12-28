@@ -10,7 +10,7 @@ const tier = n => n >= 70 ? "#7ee081" : n >= 40 ? "#ffd84d" : n >= 15 ? "#ff9a2e
 export default class QuotaBar extends View {
   init(_props, cx) {
     if (checking()) return;
-    if (props()?.data) { this.zh = Boolean(props().zh); this.sort = props().sort; this.lv = 0; this.scroll = ScrollHandle.new(); return; }  // a popup gets the bar's numbers, language and sort order with it: no second slow run
+    if (props()?.data) { this.zh = Boolean(props().zh); this.sort = props().sort; this.icons = props().icons; this.lv = 0; this.scroll = ScrollHandle.new(); return; }  // a popup gets the bar's numbers, language and sort order with it: no second slow run
     this.load(cx);
     cx.timer.every(40000, cx => this.load(cx));
   }
@@ -81,8 +81,19 @@ export default class QuotaBar extends View {
     const more = all.length > rows.length
       ? this.button("more", zh ? `更多（${Math.min(all.length, LEVELS[this.lv + 1])}）` : `more (${Math.min(all.length, LEVELS[this.lv + 1])})`, null, () => { this.lv += 1; })
       : this.lv > 0 ? this.button("less", zh ? "收起" : "less", null, () => { this.lv = 0; this.scroll.scroll_to_item(0); }) : null;
-    return v_flex().size_full().p(14).gap(10).bg(t.popover).text_size(14)
+    const others = p?.others ?? [];
+    const head = h_flex().justify_between().items_center()
       .child(this.title(props().detail))
+      .when(others.length > 0, el => el.child(this.button("accounts", this.others ? (zh ? "回目前帳號" : "this account") : (zh ? `其他帳號（${others.length}）` : `other accounts (${others.length})`), null, () => { this.others = !this.others; })));
+    const box = v_flex().size_full().p(14).gap(10).bg(t.popover).text_size(14).child(head)
+      .when(Boolean(p?.account), el => el.child(div().text_color(t.muted).text_size(12).child(this.others ? (zh ? `目前：${p.account}` : `now: ${p.account}`) : p.account)));
+    // Other accounts: what each showed the last time it was signed in.
+    if (this.others) return box.child(v_flex().id("others").gap(14).flex_1().min_h(0).overflow_y_scroll()
+      .children(others.map(o => v_flex().gap(4)
+        .child(div().font_bold().child(o.account))
+        .child(div().text_color(t.muted).text_size(12).child(zh ? `記錄於 ${o.seen}` : `seen ${o.seen}`))
+        .child(h_flex().gap(14).flex_wrap().children(o.quotas.map(q => this.quota(q, true)))))));
+    return box
       .child(h_flex().gap(6)
         .child(this.button("pick", this.zh ? "換成我的圖" : "use my image", ["--pick-icon", props().detail]))
         .child(this.button("reset", this.zh ? "還原頭像" : "default icon", ["--reset-icon", props().detail]))
@@ -110,7 +121,7 @@ export default class QuotaBar extends View {
     return h_flex().size_full().px(14).gap(22).items_center().justify_end().bg(t.chrome).border_t(1).border_color(t.border).text_size(15)
       .when(Boolean(note), el => el.child(div().text_color(t.muted).child(note)))
       .children((this.usage ?? []).map(p => h_flex().id(p.name).gap(10).items_center()
-        .on_click(() => openOverlay({ mod: "quota-bar", props: { detail: p.name, zh, sort: this.sort, data: p }, kind: "popup", width: 340, height: p.sessions?.length ? 640 : 320 }))
+        .on_click(() => openOverlay({ mod: "quota-bar", props: { detail: p.name, zh, sort: this.sort, icons: this.icons, data: p }, kind: "popup", width: 340, height: p.sessions?.length || p.others?.length ? 640 : 320 }))
         .child(this.title(p.name))
         .children(p.quotas.map(q => this.quota(q)))
         .when(Boolean(p.current), el => el.child(div().text_color(t.muted).child(`${this.zh ? "最近對話" : "last chat"} ≈${p.current.pct}%`)))

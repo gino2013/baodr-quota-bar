@@ -1,5 +1,5 @@
 # Prints Claude / Codex / Antigravity quota left, and how fast it is going, as JSON. `--zh` for Chinese.
-import calendar, glob, json, os, re, shutil, sqlite3, subprocess, sys, tempfile, time
+import base64, calendar, glob, json, os, re, shutil, sqlite3, subprocess, sys, tempfile, time
 
 sys.dont_write_bytecode = True  # a run as root must not leave files the app user cannot replace
 HOME = os.path.expanduser("~")
@@ -471,11 +471,31 @@ def pace(history, key, q):
         lines.append(f"最近 15 分掉 {d15}%，{since} 分鐘掉 {drop}%" if ZH else f"down {d15}% in 15m, {drop}% in {since}m")
     q["lines"] = lines
 
+def who(name):
+    """The account each tool is signed in with, or "" when unknown."""
+    try:
+        if name == "Claude":
+            return open(CACHE + "/acct").read().strip()
+        if name == "Codex":
+            t = json.load(open(HOME + "/.codex/auth.json"))["tokens"]["id_token"].split(".")[1]
+            return json.loads(base64.urlsafe_b64decode(t + "=" * (-len(t) % 4))).get("email", "")
+        for f in sorted(glob.glob(HOME + "/.gemini/antigravity-cli/log/cli-*.log"), reverse=True)[:20]:
+            found = re.findall(r"applyAuthResult: email=([^,\s]+)", open(f, errors="ignore").read())
+            if found:
+                return found[-1]
+    except Exception:
+        pass
+    return ""
+
 result = []
 try:
     history = load("history")
 except Exception:
     history = {}
+try:
+    accounts = load("accounts")  # {tool: {account: {"at": when seen, "quotas": [[label, left, reset, seconds], ...]}}}
+except Exception:
+    accounts = {}
 for name, installed, fn in (("Claude", os.path.isdir(HOME + "/.claude"), claude),
                             ("Codex", os.path.isdir(HOME + "/.codex"), codex),
                             ("Antigravity", os.path.exists(AGY), antigravity)):
@@ -486,7 +506,13 @@ for name, installed, fn in (("Claude", os.path.isdir(HOME + "/.claude"), claude)
             quotas = []
         for q in quotas:
             pace(history, f"{name} {q['label']}", q)
-        result.append({"name": name, "quotas": quotas})
+        # Other accounts: the last numbers seen while each was signed in (a window that has reset since shows 100%).
+        me, seen = who(name), accounts.setdefault(name, {})
+        if me and quotas:
+            seen[me] = {"at": time.time(), "quotas": [[q["label"], q["left"], q["at"], q["seconds"]] for q in quotas]}
+        others = [{"account": a, "seen": time.strftime("%m/%d %H:%M", time.localtime(s["at"])), "quotas": [quota(*q) for q in s["quotas"]]}
+                  for a, s in sorted(seen.items(), key=lambda x: -x[1]["at"]) if a != me]
+        result.append({"name": name, "quotas": quotas, "account": me, "others": others})
         # Per chat, over the tool's shortest window.
         timed = sorted((q for q in quotas if q["at"]), key=lambda q: q["seconds"])
         if timed:
@@ -500,4 +526,5 @@ for name, installed, fn in (("Claude", os.path.isdir(HOME + "/.claude"), claude)
             except Exception:
                 pass
 save("history", history)
+save("accounts", accounts)
 print(json.dumps({"zh": ZH, "sort": SORT, "icons": icons(), "tools": result}, ensure_ascii=False))
