@@ -55,4 +55,4 @@ mkdir -p ~/.cache/herdr-quota-bar; grep -m1 -o '"emailAddress": *"[^"]*"' ~/.cla
 
 用量列也從 `~/.claude/statusline_input.json` 讀 5h／週額度,所以 `tee` 一定要寫這個檔(如果你有自己的 statusline 指令,接在後面用 `| 你的指令`)。
 
-按用量計費的帳號(公司帳號,沒有 5h／週額度)會顯示「月 N%」,代表每月預算還剩多少。預算在 `usage.py` 的 `spend()` 上方改 `CAP_USD` 和 `SEEN_USD`。花費由 [ccusage](https://github.com/ryoppippi/ccusage) 算(請先 `npm i -g ccusage`),它分不出帳號,所以只算每月第一次執行後新增的花費,起點是 `SEEN_USD`(後台已顯示的金額)。每 5 分鐘用最低優先權重算一次。
+按用量計費的帳號(公司帳號,沒有 5h／週額度)會顯示「月 N%」,代表每月預算還剩多少。建立 `~/.config/herdr-quota-bar.json`,例如 `{"spend_accounts": ["me@company.com"], "spend_cap_usd": 100, "spend_already_used_usd": 0}`:`spend_accounts` 裡的帳號(信箱就是 `~/.claude.json` 裡的那個)固定顯示月預算,`spend_cap_usd` 是預算,`spend_already_used_usd` 是後台已顯示的金額。花費由 [ccusage](https://github.com/ryoppippi/ccusage) 算(請先 `npm i -g ccusage`),它分不出帳號,所以只算每月第一次執行後新增的花費,起點是 `spend_already_used_usd`(後台已顯示的金額)。每 5 分鐘用最低優先權重算一次。

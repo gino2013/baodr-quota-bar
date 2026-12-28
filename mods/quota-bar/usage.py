@@ -65,7 +65,14 @@ def save(name, data):
 def load(name):
     return json.load(open(f"{CACHE}/{name}.json"))
 
-CAP_USD, SEEN_USD = 100, 0.51  # company account: $100 a month (resets 1st 00:00 UTC); $0.51 was already used when we started counting
+# Optional ~/.config/herdr-quota-bar.json: {"spend_accounts": ["me@company.com"], "spend_cap_usd": 100, "spend_already_used_usd": 0}
+# Accounts listed there show "month N%" (budget left, resets 1st 00:00 UTC) instead of 5h / weekly.
+try:
+    _cfg = json.load(open(HOME + "/.config/herdr-quota-bar.json"))
+except Exception:
+    _cfg = {}
+SPEND_ACCOUNTS = _cfg.get("spend_accounts", [])
+CAP_USD, SEEN_USD = _cfg.get("spend_cap_usd", 100), _cfg.get("spend_already_used_usd", 0)
 
 def spend():
     """Accounts billed by usage (enterprise) have no % limits: show what is left of CAP_USD this month, from ccusage, cached 5 min.
@@ -99,6 +106,8 @@ def claude():
         acct = open(CACHE + "/acct").read().strip()  # written by the statusline command: ~/.claude.json is private to the user who runs Claude Code
     except Exception:
         acct = ""
+    if acct and acct in SPEND_ACCOUNTS:
+        return spend()
     try:
         rl = json.load(open(HOME + "/.claude/statusline_input.json"))["rate_limits"]
         save("claude", dict(rl, acct=acct))
