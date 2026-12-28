@@ -98,7 +98,7 @@ export default class QuotaBar extends View {
           .when(rows.length > 5, e => e
             .child(this.button("up", "▲", null, () => this.step(rows.length, -3)))
             .child(this.button("down", "▼", null, () => this.step(rows.length, 3)))))))
-      .when(rows.length > 0, el => el.child(v_flex().id("rows").gap(8).flex_1().min_h(0).overflow_y_scrollbar().mode("hover").track_scroll(this.scroll)
+      .when(rows.length > 0, el => el.child(v_flex().id("rows").gap(8).flex_1().min_h(0).overflow_y_scroll().track_scroll(this.scroll)
         .children(rows.map(r => this.session(r, Math.max(...rows.map(x => x.pct)), NAME_COLORS[p.name])))));
   }
 
