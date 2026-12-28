@@ -10,7 +10,7 @@ export default class QuotaBar extends View {
   init(props, cx) {
     if (checking()) return;
     this.load(cx);
-    cx.timer.every(10000, cx => this.load(cx));
+    cx.timer.every(30000, cx => this.load(cx));
   }
 
   load(cx, ...args) {
