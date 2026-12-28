@@ -56,3 +56,7 @@ mkdir -p ~/.cache/herdr-quota-bar; grep -m1 -o '"emailAddress": *"[^"]*"' ~/.cla
 用量列也從 `~/.claude/statusline_input.json` 讀 5h／週額度,所以 `tee` 一定要寫這個檔(如果你有自己的 statusline 指令,接在後面用 `| 你的指令`)。
 
 按用量計費的帳號(公司帳號,沒有 5h／週額度)會顯示「月 N%」,代表每月預算還剩多少。建立 `~/.config/herdr-quota-bar.json`,例如 `{"spend_accounts": ["me@company.com"], "spend_cap_usd": 100, "spend_already_used_usd": 0}`:`spend_accounts` 裡的帳號(信箱就是 `~/.claude.json` 裡的那個)固定顯示月預算,`spend_cap_usd` 是預算,`spend_already_used_usd` 是後台已顯示的金額。花費由 [ccusage](https://github.com/ryoppippi/ccusage) 算(請先 `npm i -g ccusage`),它分不出帳號,所以只算每月第一次執行後新增的花費,起點是 `spend_already_used_usd`(後台已顯示的金額)。每 5 分鐘用最低優先權重算一次。
+
+## 對話依帳號分開、可選排序
+
+「誰用掉最多」只列目前登入的 Claude 帳號的對話(紀錄檔裡有 `accountUuid`,沒有的舊紀錄分不出是誰的,不列入)。月預算也是同樣算法,只把這個帳號的紀錄交給 `ccusage`。彈窗上有按鈕,可在「依用量」和「依時間」排序之間切換。

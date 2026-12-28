@@ -35,6 +35,15 @@ def pick_icon(name, source=None):
             if f != new:
                 os.remove(f)
 
+def sort_mode():
+    flag = CACHE + "/sort-time"
+    if "--toggle-sort" in sys.argv:
+        os.makedirs(CACHE, exist_ok=True)
+        os.remove(flag) if os.path.exists(flag) else open(flag, "w").close()
+    return "time" if os.path.exists(flag) else "usage"
+
+SORT = sort_mode()
+
 def icons():
     if "--toggle-icons" in sys.argv:
         os.makedirs(CACHE, exist_ok=True)
@@ -89,20 +98,38 @@ def spend():
             raise ValueError
     except Exception:
         c = {"start": start, "base": None, "total": 0, "at": 0}
+    me = account_id()
+    if c.get("me") != me:
+        c = {"start": start, "base": None, "total": 0, "at": 0, "me": me}
     if time.time() - c["at"] > 300:
         # Herdr starts us with a short PATH: add where npm / nvm / Homebrew put ccusage and node
         dirs = sorted(glob.glob(HOME + "/.nvm/versions/node/*/bin")) + ["/opt/homebrew/bin", "/usr/local/bin"]
         env = dict(os.environ, PATH=os.pathsep.join(dirs + [os.environ.get("PATH", "")]))
         try:
+            tmp = tempfile.mkdtemp()
+            if me:  # ccusage cannot tell accounts apart, but it reads what is in CLAUDE_CONFIG_DIR: give it only this account's chats
+                for t in glob.glob(HOME + "/.claude/projects/**/*.jsonl", recursive=True):
+                    try:
+                        if os.path.getmtime(t) < start or me not in file_accounts(open(t, errors="ignore").readlines()):
+                            continue
+                    except OSError:  # a transcript closed to this user cannot be told apart: leave it out
+                        continue
+                    dst = tmp + "/projects/" + os.path.relpath(t, HOME + "/.claude/projects")
+                    os.makedirs(os.path.dirname(dst), exist_ok=True)
+                    os.symlink(t, dst)
+                env["CLAUDE_CONFIG_DIR"] = tmp
             out = subprocess.run(["nice", "-n", "19", "ccusage", "daily", "--since", time.strftime("%Y%m%d", time.localtime(start)), "--json"],
                              capture_output=True, text=True, timeout=120, env=env).stdout
+            shutil.rmtree(tmp, ignore_errors=True)
             c["total"] = sum(d["totalCost"] for d in json.loads(out)["daily"])
         except Exception:  # ccusage missing / slow: show the last known number, retry soon
             c["at"] = time.time() - 240
             if c["base"] is None:
                 raise
         else:
-            if c["base"] is None:
+            if me:
+                c["base"] = -SEEN_USD  # this account's own spend, plus what was already used before we looked
+            elif c["base"] is None:
                 c["base"] = c["total"] - SEEN_USD
             c["at"] = time.time()
         json.dump(c, open(f, "w"))
@@ -110,6 +137,37 @@ def spend():
     q = quota("月" if ZH else "mo", max(0, 100 - used / CAP_USD * 100), end, end - start)
     q["spent"] = round(used, 2)
     return [q]
+
+def account_id():
+    """accountUuid of the signed-in Claude account, or "" when unknown. Transcripts name the account; ~/.claude.json is private to whoever runs Claude Code."""
+    try:
+        acct = open(CACHE + "/acct").read().strip()
+    except OSError:
+        acct = ""
+    try:
+        for line in reversed(open(json.load(open(HOME + "/.claude/statusline_input.json"))["transcript_path"], errors="ignore").readlines()[-300:]):
+            if '"accountUuid"' in line:
+                uid = json.loads(line).get("accountUuid")
+                if uid:
+                    save("acct_uuid", {"acct": acct, "uuid": uid})
+                    return uid
+    except Exception:
+        pass
+    try:
+        c = load("acct_uuid")
+        return c["uuid"] if c["acct"] == acct else ""
+    except Exception:
+        return ""
+
+def file_accounts(lines):
+    found = set()
+    for l in lines:
+        if '"accountUuid"' in l:
+            try:
+                found.add(json.loads(l).get("accountUuid"))
+            except ValueError:
+                pass
+    return found
 
 def claude():
     try:
@@ -129,8 +187,9 @@ def claude():
             for key, label, seconds in (("five_hour", "5h", 18000), ("seven_day", WEEK, 604800)) if rl.get(key)]
 
 def claude_chats(start):
-    """Tokens each Claude Code session used since `start`."""
+    """Tokens each Claude Code session used since `start`, for the signed-in account only (chats of other accounts are left out)."""
     found, seen = {}, set()
+    me = account_id()
     # ponytail: rereads every transcript touched in the window on each call; cache by mtime if it gets slow.
     for f in glob.glob(HOME + "/.claude/projects/**/*.jsonl", recursive=True):
         try:  # transcripts written under sudo are closed to other users
@@ -139,6 +198,8 @@ def claude_chats(start):
             lines = open(f, errors="ignore").readlines()
         except OSError:
             return {}  # shares worked out from only part of the chats would be too high
+        if me and me not in file_accounts(lines):
+            continue
         for line in lines:
             if not any(k in line for k in ('"usage"', '-title"', '"lastPrompt"')):
                 continue
@@ -310,7 +371,8 @@ def breakdown(found, used):
     total = sum(s["weight"] for s in found.values())
     hhmm = lambda t: time.strftime("%H:%M" if time.time() - t < 86400 else "%m/%d", time.localtime(t))
     rows = []
-    for s in sorted(found.values(), key=lambda s: -s["weight"]):
+    by_time = os.path.exists(CACHE + "/sort-time")  # the popup's button flips this
+    for s in sorted(found.values(), key=(lambda s: -s["last"]) if by_time else (lambda s: -s["weight"])):
         if s["tokens"]:
             title = " ".join(s["title"].split())[:18] or s.get("id", "")
             # An open chat goes by its tab's name; a closed one by its title.
@@ -439,4 +501,4 @@ for name, installed, fn in (("Claude", os.path.isdir(HOME + "/.claude"), claude)
             except Exception:
                 pass
 save("history", history)
-print(json.dumps({"zh": ZH, "icons": icons(), "tools": result}, ensure_ascii=False))
+print(json.dumps({"zh": ZH, "sort": SORT, "icons": icons(), "tools": result}, ensure_ascii=False))

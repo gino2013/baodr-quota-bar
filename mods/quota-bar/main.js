@@ -21,6 +21,7 @@ export default class QuotaBar extends View {
       this.usage = out?.tools;
       this.zh = out?.zh ?? this.zh;
       this.icons = out?.icons ?? this.icons;
+      this.sort = out?.sort ?? this.sort;
       this.failed = r.code !== 0;
       cx.notify();
     });
@@ -68,7 +69,8 @@ export default class QuotaBar extends View {
       .child(this.title(props().detail))
       .child(h_flex().gap(6)
         .child(this.button("pick", this.zh ? "換成我的圖" : "use my image", ["--pick-icon", props().detail]))
-        .child(this.button("reset", this.zh ? "還原頭像" : "default icon", ["--reset-icon", props().detail])))
+        .child(this.button("reset", this.zh ? "還原頭像" : "default icon", ["--reset-icon", props().detail]))
+        .child(this.button("sort", this.sort === "time" ? (this.zh ? "改依用量排序" : "sort by usage") : (this.zh ? "改依時間排序" : "sort by time"), ["--toggle-sort"])))
       .when(!p?.quotas.length, el => el.child(div().text_color(t.muted).child(p ? (this.zh ? "還沒有資料" : "no data yet") : "…")))
       .children((p?.quotas ?? []).map(q => v_flex().gap(2)
         .child(this.quota(q, true))

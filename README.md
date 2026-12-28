@@ -56,3 +56,7 @@ mkdir -p ~/.cache/herdr-quota-bar; grep -m1 -o '"emailAddress": *"[^"]*"' ~/.cla
 The bar also reads the rate limits from `~/.claude/statusline_input.json`, so `tee` must write it (add `| your-statusline-command` after it if you use one).
 
 Accounts billed by usage (enterprise, no 5h / weekly limits) show "month N%" left of a monthly budget. Create `~/.config/herdr-quota-bar.json`, e.g. `{"spend_accounts": ["me@company.com"], "spend_cap_usd": 100, "spend_already_used_usd": 0}`: accounts listed in `spend_accounts` always show the monthly budget (the e-mail is the one in `~/.claude.json`), `spend_cap_usd` is the budget, and `spend_already_used_usd` is `SEEN_USD` below. The spend comes from [ccusage](https://github.com/ryoppippi/ccusage), so install it (`npm i -g ccusage`); it cannot tell accounts apart, so it counts only what was spent since the first run each month, starting from `spend_already_used_usd` (what the admin page already showed). It is recalculated every 5 minutes at the lowest priority.
+
+## Chats are listed per account, and can be sorted
+
+"Who used the most" only lists chats of the Claude account that is signed in now (transcripts carry an `accountUuid`; chats without one are left out because their owner is unknown). The monthly budget is counted the same way: `ccusage` is given only this account's transcripts. The popup has a button to sort the list by usage or by time.
