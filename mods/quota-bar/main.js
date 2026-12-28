@@ -7,8 +7,9 @@ const LEVEL_COLORS = { fast: "#ff4444", tight: "#ff9a2e", ok: "#7ee081" };
 const tier = n => n >= 70 ? "#7ee081" : n >= 40 ? "#ffd84d" : n >= 15 ? "#ff9a2e" : "#ff4444";
 
 export default class QuotaBar extends View {
-  init(props, cx) {
+  init(_props, cx) {
     if (checking()) return;
+    if (props()?.data) return;  // a popup gets the bar's numbers with it: no second slow run
     this.load(cx);
     cx.timer.every(40000, cx => this.load(cx));
   }
@@ -62,7 +63,7 @@ export default class QuotaBar extends View {
 
   // The popup a click on a tool opens: every window of that tool, with its trend.
   detail(t) {
-    const p = (this.usage ?? []).find(p => p.name === props().detail);
+    const p = (this.usage ?? []).find(p => p.name === props().detail) ?? props().data;
     return v_flex().size_full().p(14).gap(10).bg(t.popover).text_size(14)
       .child(this.title(props().detail))
       .child(h_flex().gap(6)
@@ -85,7 +86,7 @@ export default class QuotaBar extends View {
     return h_flex().size_full().px(14).gap(22).items_center().justify_end().bg(t.chrome).border_t(1).border_color(t.border).text_size(15)
       .when(Boolean(note), el => el.child(div().text_color(t.muted).child(note)))
       .children((this.usage ?? []).map(p => h_flex().id(p.name).gap(10).items_center()
-        .on_click(() => openOverlay({ mod: "quota-bar", props: { detail: p.name, zh }, kind: "popup", width: 340, height: p.sessions?.length ? 640 : 320 }))
+        .on_click(() => openOverlay({ mod: "quota-bar", props: { detail: p.name, zh, data: p }, kind: "popup", width: 340, height: p.sessions?.length ? 640 : 320 }))
         .child(this.title(p.name))
         .children(p.quotas.map(q => this.quota(q)))
         .when(Boolean(p.current), el => el.child(div().text_color(t.muted).child(`${this.zh ? "最近對話" : "last chat"} ≈${p.current.pct}%`)))
