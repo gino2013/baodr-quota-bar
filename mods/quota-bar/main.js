@@ -53,7 +53,7 @@ export default class QuotaBar extends View {
         .child(div().font_family("Helvetica Neue").font_bold().child(`${r.pct}%`)))
       .child(div().w(Math.max(4, Math.round(300 * r.pct / (top || 1)))).h(5).rounded(3).bg(color))
       .child(div().text_color(t.muted).text_size(12)
-        .child([r.open ? null : (this.zh ? "沒開著" : "closed"), r.when, r.about].filter(Boolean).join(" · ")));
+        .child([r.open ? null : (this.zh ? "已關閉的對話" : "closed"), r.when, r.about].filter(Boolean).join(" · ")));
   }
 
   // Move the chat list three rows up or down from what is on screen now (wheel scrolling included).

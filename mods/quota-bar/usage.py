@@ -1,5 +1,5 @@
 # Prints Claude / Codex / Antigravity quota left, and how fast it is going, as JSON. `--zh` for Chinese.
-import base64, calendar, glob, json, os, re, shutil, sqlite3, subprocess, sys, tempfile, time
+import base64, calendar, datetime, glob, json, os, re, shutil, sqlite3, subprocess, sys, tempfile, time
 
 sys.dont_write_bytecode = True  # a run as root must not leave files the app user cannot replace
 HOME = os.path.expanduser("~")
@@ -207,7 +207,10 @@ def claude_chats(start):
                 d = json.loads(line)
                 sid = d.get("sessionId")
                 s = found.setdefault(sid, {"tokens": 0, "weight": 0, "last": "", "title": "", "prompt": "", "about": ""})
-                s["title"] = d.get("customTitle") or d.get("aiTitle") or s["title"]
+                # A branch's auto title is its first message, often "/clear (Branch 5)": a slash title names nothing.
+                ct = d.get("customTitle") or ""
+                s["custom"] = ct if ct and not ct.startswith("/") else s.get("custom", "")
+                s["ai"] = d.get("aiTitle") or s.get("ai", "")
                 s["prompt"] = d.get("lastPrompt") or s["prompt"]
                 # "ok", "2" or a slash command says nothing about the chat: keep the last real request.
                 said = " ".join(re.sub(r"\[Image #\d+\]", "", d.get("lastPrompt") or "").split())
@@ -230,7 +233,7 @@ def claude_chats(start):
                 continue
     tabs = claude_tabs()
     for sid, s in found.items():
-        s["title"] = s["title"] or s["prompt"]
+        s["title"] = s.get("custom") or s.get("ai") or s["about"] or s["prompt"]
         s["id"] = str(sid)[:8]
         s["tab"] = tabs.get(sid)
         s["last"] = calendar.timegm(time.strptime(s["last"][:19], "%Y-%m-%dT%H:%M:%S")) if s["last"] else 0
@@ -451,7 +454,8 @@ def pace(history, key, q):
     unit, per = (3600, "小時" if ZH else "hour") if q["seconds"] <= 86400 else (86400, "天" if ZH else "day")
     if end < 0 or q["left"] == 0:
         empty = now + (q["left"] / rate if rate else 0)
-        t = time.strftime("%H:%M" if empty - now < 86400 else "%m/%d %H:%M", time.localtime(empty))
+        days = (datetime.date.fromtimestamp(empty) - datetime.date.fromtimestamp(now)).days
+        t = time.strftime("%H:%M" if days == 0 else ("明天 %H:%M" if ZH else "tomorrow %H:%M") if days == 1 else "%m/%d %H:%M", time.localtime(empty))
         q["level"], verdict = "fast", f"太快了：約 {t} 就用完" if ZH else f"too fast: empty around {t}"
     elif end < 20:
         q["level"], verdict = "tight", f"剛剛好：重置時約剩 {round(end)}%" if ZH else f"tight: about {round(end)}% left at reset"
