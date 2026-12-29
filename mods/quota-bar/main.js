@@ -1,12 +1,15 @@
 import { View, div, image } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle } from "gpui-base";
-import { exec, appHome, theme, checking, props, openOverlay, focused, agents, shared, setShared, window } from "herdr";
+import { exec, appHome, theme, checking, props, openOverlay, focused, agents, panes, shared, setShared, window } from "herdr";
 
 const LEVELS = [5, 10, 20, 30];  // how many chats the popup lists: the "more" button steps through these
 const NAME_COLORS = { Claude: "#e8825f", Codex: "#5fb3ff", Antigravity: "#ff7ab8" };
 const LEVEL_COLORS = { fast: "#ff4444", tight: "#ff9a2e", ok: "#7ee081" };
 // ls•••14@gmail.com: keep the first two and last two characters of the name part.
 const mask = a => String(a ?? "").replace(/^([^@]+)@/, (_m, n) => (n.length <= 4 ? n[0] + "•••" : n.slice(0, 2) + "•••" + n.slice(-2)) + "@");
+const APPS = { "claude-code": "Claude", codex: "Codex", antigravity: "Antigravity" };
+// The tool of the open tab is drawn on white, like the tab itself: the same colours, dark enough to read there.
+const ON_WHITE = { "#7ee081": "#15803d", "#ffd84d": "#8a6500", "#ff9a2e": "#c2500a", "#ff4444": "#d11a1a", "#e8825f": "#c04a22", "#5fb3ff": "#1a66b8", "#ff7ab8": "#c42a78" };
 const tier = n => n >= 70 ? "#7ee081" : n >= 40 ? "#ffd84d" : n >= 15 ? "#ff9a2e" : "#ff4444";
 // 1234567 -> "1.2M"
 const count = n => n >= 999.95e6 ? `${(n / 1e9).toFixed(1)}B` : n >= 999.5e3 ? `${(n / 1e6).toFixed(1)}M` : n >= 1000 ? `${Math.round(n / 1000)}K` : String(n);
@@ -83,11 +86,18 @@ export default class QuotaBar extends View {
     });
   }
 
-  quota(q, big) {
-    return h_flex().gap(4).items_center().text_color(tier(q.left))
+  // The tool the open tab runs: the focused pane's, else the first one in that tab. None for a plain shell.
+  tabTool() {
+    const here = panes().filter(p => p.tab === focused()?.tab && APPS[p.app]);
+    return APPS[(here.find(p => p.focused) ?? here[0])?.app];
+  }
+
+  quota(q, big, on) {
+    const ink = c => on ? ON_WHITE[c] : c;
+    return h_flex().gap(4).items_center().text_color(ink(tier(q.left)))
       .child(div().text_size(14).child(q.label))
       .child(div().font_family("Helvetica Neue").font_bold().text_size(big ? 22 : 17).child(`${q.left}%`))
-      .when(q.level === "fast", el => el.child(div().text_color(LEVEL_COLORS.fast).child("⚠")))
+      .when(q.level === "fast", el => el.child(div().text_color(ink(LEVEL_COLORS.fast)).child("⚠")))
       .when(Boolean(q.reset), el => el.child(big ? div().font_bold().text_size(17).child(`↻${q.reset}`) : div().opacity(0.8).child(`↻${q.reset}`)));
   }
 
@@ -98,11 +108,11 @@ export default class QuotaBar extends View {
   }
 
   // A tool's name, with its icon before it unless icons are hidden.
-  title(name) {
+  title(name, on) {
     const icon = this.icons?.[name];
     return h_flex().gap(5).items_center()
       .when(Boolean(icon), el => el.child(image(icon).size(22)))
-      .child(div().font_family("Helvetica Neue").font_bold().text_size(17).text_color(NAME_COLORS[name]).child(name));
+      .child(div().font_family("Helvetica Neue").font_bold().text_size(17).text_color(on ? ON_WHITE[NAME_COLORS[name]] : NAME_COLORS[name]).child(name));
   }
 
   // One chat: who, how much of the quota (with a bar against the heaviest one), and what it was asked.
@@ -199,14 +209,16 @@ export default class QuotaBar extends View {
     if (now && now !== this.seen) { if (this.seen) { this.quick(cx); this.load(cx); } this.seen = now; }
     const zh = this.zh ?? Boolean(props()?.zh);
     const note = this.failed ? (zh ? "額度：python3 執行失敗" : "quota: python3 failed") : !this.usage ? (zh ? "讀取額度…" : "quota…") : !this.usage.length ? (zh ? "額度：沒找到支援的工具" : "quota: no supported tool found") : null;
-    return h_flex().size_full().px(14).gap(22).items_center().justify_end().bg(t.chrome).border_t(1).border_color(t.border).text_size(15)
+    const open = this.tabTool(), soft = p => p.name === open ? "#4b5563" : t.muted;
+    return h_flex().size_full().px(14).gap(8).items_center().justify_end().bg(t.chrome).border_t(1).border_color(t.border).text_size(15)
       .when(Boolean(note), el => el.child(div().text_color(t.muted).child(note)))
-      .children(this.tools().map(p => h_flex().id(p.name).gap(10).items_center()
+      .children(this.tools().map(p => h_flex().id(p.name).gap(10).items_center().h(25).px(8).rounded(6)
+        .when(p.name === open, el => el.bg("#ffffff"))
         .on_click(() => openOverlay({ mod: "quota-bar", props: { detail: p.name, dir: this.dir, zh, sort: this.sort, icons: this.icons, data: p }, kind: "popup", width: 340, height: p.sessions?.length || p.others?.length ? 640 : 360 }))
-        .child(this.title(p.name))
-        .children(p.quotas.map(q => this.quota(q)))
-        .when(Boolean(p.current), el => el.child(div().text_color(t.muted).child(`${this.zh ? "最近對話" : "last chat"} ≈${p.current.pct}%`)))
-        .when(!p.quotas.length, el => el.child(div().text_color(t.muted).child(zh ? "還沒有資料" : "no data yet")))))
+        .child(this.title(p.name, p.name === open))
+        .children(p.quotas.map(q => this.quota(q, false, p.name === open)))
+        .when(Boolean(p.current), el => el.child(div().text_color(soft(p)).child(`${this.zh ? "最近對話" : "last chat"} ≈${p.current.pct}%`)))
+        .when(!p.quotas.length, el => el.child(div().text_color(soft(p)).child(zh ? "還沒有資料" : "no data yet")))))
       .child(this.button("icons", zh ? "頭像" : "icons", ["--toggle-icons"]))
       .child(this.button("lang", zh ? "EN" : "中", ["--lang", zh ? "en" : "zh"], () => { this.zh = !zh; }));
   }
