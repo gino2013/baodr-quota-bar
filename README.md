@@ -1,6 +1,6 @@
 **English** | [繁體中文](README.zh-TW.md)
 
-# herdr-quota-bar
+# baodr-quota-bar
 
 ![Quota bar](mods/quota-bar/preview.png)
 
@@ -11,15 +11,15 @@
 Paste this to your agent inside Herdr (Claude Code or Codex):
 
 ```
-Install the Herdr mod at https://github.com/gino2013/herdr-quota-bar (mods/quota-bar).
+Install the Herdr mod at https://github.com/gino2013/baodr-quota-bar (mods/quota-bar).
 Read its RECIPE.md and code first, then set up the Claude statusline if I use Claude Code.
 ```
 
 Or by hand:
 
 ```sh
-git clone https://github.com/gino2013/herdr-quota-bar
-cp -R herdr-quota-bar/mods/quota-bar ~/.config/herdr-app/mods/
+git clone https://github.com/gino2013/baodr-quota-bar
+cp -R baodr-quota-bar/mods/quota-bar ~/.config/herdr-app/mods/
 ```
 
 Claude Code users need one more step (the bar gets its numbers from the status line): add this to `~/.claude/settings.json`, at the top level:
@@ -49,7 +49,7 @@ Needs `python3`. Tools you don't have are hidden. Tested on macOS only.
 
 **Icons:** the "Icon" button on the bar shows or hides them. Click a tool, then "use my image" to pick your own (kept on your machine) or "default icon" to restore. The three bundled icons are all rights reserved, not covered by the MIT license.
 
-Themes and backgrounds: [herdr-themes](https://github.com/gino2013/herdr-themes)
+Themes and backgrounds: [baodr-theme-switcher](https://github.com/gino2013/baodr-theme-switcher)
 
 **Who used the most:** click Claude, Codex or Antigravity to see up to five chats that used the most in the current window (the shortest one that tool reports), each with its name, when it last ran, what you last asked, its tokens and an estimated share; the line under the heading is the tokens used in that window and the estimated limit (cache included; tokens used ÷ percent used, so it is rough early in a window, and too low if you also use the plan on other machines or the web). The bar also shows the share of your latest Claude chat. Everything is read on this machine only: `~/.claude/projects`, `~/.codex` and `~/.gemini`. If you run Claude Code with `sudo`, those logs are closed to the app; on macOS you can grant your account read access:
 

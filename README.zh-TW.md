@@ -1,6 +1,6 @@
 [English](README.md) | **繁體中文**
 
-# herdr-quota-bar
+# baodr-quota-bar
 
 ![額度列](mods/quota-bar/preview.zh-TW.png)
 
@@ -11,15 +11,15 @@
 把這段貼給你在 Herdr 裡的 agent（Claude Code、Codex 都可以）：
 
 ```
-安裝這個 Herdr mod：https://github.com/gino2013/herdr-quota-bar（mods/quota-bar）。
+安裝這個 Herdr mod：https://github.com/gino2013/baodr-quota-bar（mods/quota-bar）。
 先讀 RECIPE.md 和程式碼，如果我有用 Claude Code，幫我設定 statusline。
 ```
 
 或手動安裝：
 
 ```sh
-git clone https://github.com/gino2013/herdr-quota-bar
-cp -R herdr-quota-bar/mods/quota-bar ~/.config/herdr-app/mods/
+git clone https://github.com/gino2013/baodr-quota-bar
+cp -R baodr-quota-bar/mods/quota-bar ~/.config/herdr-app/mods/
 ```
 
 用 Claude Code 還要多一步（額度列的數字來自 status line）：在 `~/.claude/settings.json` 最外層加：
@@ -49,7 +49,7 @@ cp -R herdr-quota-bar/mods/quota-bar ~/.config/herdr-app/mods/
 
 **小頭像：** 底部的「Icon」按鈕可顯示／隱藏。點某個工具打開彈窗，「換成我的圖」可選自己的圖檔（只存在本機），「還原頭像」換回預設。內附的三張頭像版權所有，不包含在 MIT 授權內。
 
-換主題和背景：[herdr-themes](https://github.com/gino2013/herdr-themes)
+換主題和背景：[baodr-theme-switcher](https://github.com/gino2013/baodr-theme-switcher)
 
 **誰用掉最多：** 點 Claude、Codex 或 Antigravity，可看目前週期（該工具最短的那個）用最多的對話，最多五個：名稱、最後執行時間、你最近交代的事、token 用量和估算占比；標題下方是這個週期已用的 token 和推估總量（含快取；已用 token ÷ 已用 %，剛開始用時誤差大，別台電腦或網頁版的用量也會讓它偏低）。底下那一列另外顯示你最近那個 Claude 對話用掉多少。全部只在本機讀取：`~/.claude/projects`、`~/.codex`、`~/.gemini`。如果用 `sudo` 執行 Claude Code，App 讀不到這些紀錄；macOS 可以這樣給自己的帳號讀取權限：
 
