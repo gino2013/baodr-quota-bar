@@ -13,9 +13,9 @@ STRIPS = ("sheet-tabs", "tabs")  # Herdr's own tab strips; which one you see dep
 # ~/.claude is color 1, ~/.claude2 color 2, and so on; a folder without a number (~/.claude-work) gets one from its name.
 LOGIC = r'''      // tab-colors: begin
       const dir = lead?.app === "claude-code" ? shared("claude.accounts")?.[lead?.terminal]?.split(/[\\/]/).pop() : null;
-      const colors = ["#ff9a4d", "#5cc8ff", "#7ee081", "#ff7fb5", "#f2e9d0", "#4fd6c4", "#ff8a80", "#c6e05a"];
+      const colors = ["#ff9a4d", "#a79bff", "#7ee081", "#ffd84d", "#f2e9d0", "#4fd6c4", "#ff8a80", "#c6e05a"];
       const nth = !dir ? 0 : dir === ".claude" ? 0 : /\d+$/.test(dir) ? Number(/\d+$/.exec(dir)[0]) - 1 : [...dir].reduce((n, ch) => n * 31 + ch.codePointAt(0) >>> 0, 0);
-      const team = lead?.app === "codex" ? "#a79bff" : lead?.app === "antigravity" ? "#ffd84d" : dir ? colors[Math.max(0, nth) % colors.length] : null;
+      const team = lead?.app === "codex" ? "#5fb3ff" : lead?.app === "antigravity" ? "#ff7ab8" : dir ? colors[Math.max(0, nth) % colors.length] : null;
       const helper = /_(op|son)$/i.test(name); // helper chats: a fainter stroke
       const blend = (a, b, w) => "#" + [1, 3, 5].map(k => Math.round(parseInt(a.slice(k, k + 2), 16) * (1 - w) + parseInt(b.slice(k, k + 2), 16) * w).toString(16).padStart(2, "0")).join("");
       const paint = !team ? null : !helper ? team : c.active ? blend("#ffffff", team, 0.45) : blend("#14181f", team, 0.3);

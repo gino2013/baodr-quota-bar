@@ -9,7 +9,7 @@ const LEVEL_COLORS = { fast: "#ff4444", tight: "#ff9a2e", ok: "#7ee081" };
 const mask = a => String(a ?? "").replace(/^([^@]+)@/, (_m, n) => (n.length <= 4 ? n[0] + "•••" : n.slice(0, 2) + "•••" + n.slice(-2)) + "@");
 const APPS = { "claude-code": "Claude", codex: "Codex", antigravity: "Antigravity" };
 // The tool of the open tab is drawn on white, like the tab itself: the same colours, dark enough to read there.
-const ON_WHITE = { "#7ee081": "#15803d", "#ffd84d": "#8a6500", "#ff9a2e": "#c2500a", "#ff4444": "#d11a1a", "#e8825f": "#c04a22", "#5fb3ff": "#1a66b8", "#ff7ab8": "#c42a78" };
+const ON_WHITE = { "#7ee081": "#0f5c2c", "#ffd84d": "#664a00", "#ff9a2e": "#8f3500", "#ff4444": "#a80f0f", "#e8825f": "#96330f", "#5fb3ff": "#0f4c8f", "#ff7ab8": "#981a59" };
 const tier = n => n >= 70 ? "#7ee081" : n >= 40 ? "#ffd84d" : n >= 15 ? "#ff9a2e" : "#ff4444";
 // 1234567 -> "1.2M"
 const count = n => n >= 999.95e6 ? `${(n / 1e9).toFixed(1)}B` : n >= 999.5e3 ? `${(n / 1e6).toFixed(1)}M` : n >= 1000 ? `${Math.round(n / 1000)}K` : String(n);
@@ -98,7 +98,7 @@ export default class QuotaBar extends View {
       .child(div().text_size(14).child(q.label))
       .child(div().font_family("Helvetica Neue").font_bold().text_size(big ? 22 : 17).child(`${q.left}%`))
       .when(q.level === "fast", el => el.child(div().text_color(ink(LEVEL_COLORS.fast)).child("⚠")))
-      .when(Boolean(q.reset), el => el.child(big ? div().font_bold().text_size(17).child(`↻${q.reset}`) : div().opacity(0.8).child(`↻${q.reset}`)));
+      .when(Boolean(q.reset), el => el.child(big ? div().font_bold().text_size(17).child(`↻${q.reset}`) : div().opacity(on ? 1 : 0.8).child(`↻${q.reset}`)));
   }
 
   // A track with a fill for the share of quota left, same colour as the number.
@@ -209,7 +209,7 @@ export default class QuotaBar extends View {
     if (now && now !== this.seen) { if (this.seen) { this.quick(cx); this.load(cx); } this.seen = now; }
     const zh = this.zh ?? Boolean(props()?.zh);
     const note = this.failed ? (zh ? "額度：python3 執行失敗" : "quota: python3 failed") : !this.usage ? (zh ? "讀取額度…" : "quota…") : !this.usage.length ? (zh ? "額度：沒找到支援的工具" : "quota: no supported tool found") : null;
-    const open = this.tabTool(), soft = p => p.name === open ? "#4b5563" : t.muted;
+    const open = this.tabTool(), soft = p => p.name === open ? "#1f2937" : t.muted;
     return h_flex().size_full().px(14).gap(8).items_center().justify_end().bg(t.chrome).border_t(1).border_color(t.border).text_size(15)
       .when(Boolean(note), el => el.child(div().text_color(t.muted).child(note)))
       .children(this.tools().map(p => h_flex().id(p.name).gap(10).items_center().h(25).px(8).rounded(6)
