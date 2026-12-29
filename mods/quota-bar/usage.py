@@ -596,15 +596,20 @@ def antigravity():
             assert version >= (1, 1, 11)
             out = agy_run("-p", "/usage", "--output-format", "json")
             line = next(l for l in out.splitlines() if l.startswith("{"))
-            groups, resets = json.loads(line)["command"]["data"]["groups"], agy_resets()
-            for b in (b for g in groups for b in g["buckets"]):
-                # At its limit Antigravity still reports a percent or two left. A bucket with more than 5% was topped up since.
-                if b["remaining_fraction"] < 0.05 and any(abs(r - utc(b["reset_time"])) < 300 for r in resets):
-                    b["remaining_fraction"] = 0
-            save("agy", groups)
+            save("agy", json.loads(line)["command"]["data"]["groups"])
         except Exception:
             save("agy", load("agy") if os.path.exists(path) else [])
     groups = load("agy")
+    # At its limit Antigravity still reports a percent or two left. A bucket with more than 5% was topped up since.
+    # Corrected on reading: another installed copy of this script, maybe an older one, shares the saved file.
+    low = [b for g in groups for b in g["buckets"] if 0 < b["remaining_fraction"] < 0.05]
+    try:
+        resets = agy_resets() if low else []
+    except Exception:
+        resets = []
+    for b in low:
+        if any(abs(r - utc(b["reset_time"])) < 300 for r in resets):
+            b["remaining_fraction"] = 0
     out = []
     for g in groups:
         for b in g["buckets"]:
