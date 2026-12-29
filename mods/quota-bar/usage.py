@@ -23,7 +23,8 @@ if not set(sys.argv[1:]) - {"--zh"}:
         fcntl.flock(LOCK, fcntl.LOCK_EX)
         if 0 <= time.time() - os.path.getmtime(CACHE + "/last.json") < 30:
             last = open(CACHE + "/last.json").read()
-            if json.loads(last)["zh"] == ZH:
+            d = json.loads(last)
+            if d["zh"] == ZH and "models" in d:  # another copy sharing this cache may not write the letters
                 print(last)
                 sys.exit()
     except (OSError, ValueError, KeyError):  # no answer yet, or not ours to open: read it ourselves
@@ -362,13 +363,23 @@ def claude_chats(start):
         s["last"] = calendar.timegm(time.strptime(s["last"][:19], "%Y-%m-%dT%H:%M:%S")) if s["last"] else 0
     return found
 
+def model_letter(cfg, sid):
+    """First letter of the model that last answered in this chat ("O" for claude-opus-…), or "" before the first answer."""
+    for f in glob.glob(f"{cfg}/projects/*/{sid}.jsonl"):
+        with open(f, "rb") as h:
+            h.seek(max(0, os.path.getsize(f) - 262144))  # the tail is enough: the newest answer is near the end
+            found = re.findall(rb'"model":"claude-([a-z])', h.read())
+        if found:
+            return found[-1].decode().upper()
+    return ""
+
 @functools.lru_cache(None)
 def claude_tabs():
-    """({session id: Herdr tab name}, {terminal address: config dir}) for the chats open right now; empty without Herdr.
+    """({session id: Herdr tab name}, {terminal address: config dir}, {terminal address: model letter}) for the chats open right now; empty without Herdr.
     The second is None when Herdr did not answer, so the bar keeps the map it had."""
     hc = shutil.which("hc") or HOME + "/.local/bin/herdr-core"
     if not os.path.exists(hc):
-        return {}, {}
+        return {}, {}, {}
     try:
         run = lambda *a: subprocess.run(a, capture_output=True, text=True, timeout=10).stdout
         where = {}
@@ -378,7 +389,11 @@ def claude_tabs():
             except (ValueError, KeyError):  # closed since the list was made: leave out this one only
                 continue
         parent = dict(map(int, line.split()) for line in run("ps", "-axo", "pid=,ppid=").splitlines())
-        out, terms = {}, {}
+        out, terms, models, keep = {}, {}, {}, {}
+        try:  # "terminal pid" -> letter, so a chat just cleared keeps the last one; a restarted Claude may use another model
+            last = load("letters")
+        except (OSError, ValueError):
+            last = {}
         for f in glob.glob(HOME + "/.claude*/sessions/*.json"):
             try:
                 d = json.load(open(f))
@@ -390,9 +405,14 @@ def claude_tabs():
             if pid in where:
                 out[d["sessionId"]], address = where[pid]
                 terms[address] = os.path.dirname(os.path.dirname(f))
-        return out, terms
+                key = f"{address} {d['pid']}"
+                models[address] = model_letter(terms[address], d["sessionId"]) or last.get(key, "")
+                if models[address]:
+                    keep[key] = models[address]
+        save("letters", keep)  # only what is open now, so closed tabs drop out
+        return out, terms, models
     except Exception:
-        return {}, None
+        return {}, None, None
 
 def codex_chats(start):
     names = {}
@@ -737,7 +757,7 @@ for r in result:  # only now has every signed-in account been read
 result = [r for r in result if r["name"] != "Claude" or r is next(iter(claudes.values()))]
 save("history", history)
 save("accounts", accounts)
-answer = json.dumps({"zh": ZH, "sort": saved_sort(), "icons": icons(), "tools": result, "claudes": claudes, "terminals": claude_tabs()[1]}, ensure_ascii=False)
+answer = json.dumps({"zh": ZH, "sort": saved_sort(), "icons": icons(), "tools": result, "claudes": claudes, "terminals": claude_tabs()[1], "models": claude_tabs()[2]}, ensure_ascii=False)
 try:
     with open(f"{CACHE}/last.{os.getpid()}", "w") as f:
         f.write(answer)

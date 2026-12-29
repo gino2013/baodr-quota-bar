@@ -96,4 +96,20 @@ soon = time.time()-3600+100*3600+5*60
 assert agy(.0167, soon, '100h5m0s') == 0
 assert agy(.0167, soon, '20h5m0s') == 2      # an error from another window
 assert agy(.5, soon, '100h5m0s') == 50       # topped up since
+# the tab's model letter: the last model that answered, kept while a cleared chat has no answer yet
+with tempfile.TemporaryDirectory() as h:
+    c = h+'/.claude'; os.makedirs(c+'/projects/p'); os.makedirs(c+'/sessions'); os.makedirs(h+'/.local/bin')
+    hc = h+'/.local/bin/herdr-core'
+    open(hc,'w').write('#!/bin/sh\n[ $1 = ls ] && echo \'{"terminals":[{"address":"t1","where":"w / tab"}]}\' || echo \'{"pid":4242}\'\n'); os.chmod(hc,0o755)
+    def letter(sid, *models):
+        json.dump(dict(pid=4242,sessionId=sid),open(c+'/sessions/4242.json','w'))
+        for m in models: open(f'{c}/projects/p/{sid}.jsonl','a').write(json.dumps(dict(message=dict(model=m)),separators=(',',':'))+'\n')
+        last = h+'/.cache/herdr-quota-bar/last.json'
+        if os.path.exists(last): os.remove(last)
+        o = subprocess.run([sys.executable,'-B',U,'--zh'],env=dict(HOME=h,PATH='/usr/bin:/bin'),capture_output=True,text=True)
+        return json.loads(o.stdout)['models'].get('t1')
+    assert letter('a') == ''
+    assert letter('a','claude-opus-x') == 'O'
+    assert letter('a','claude-sonnet-x') == 'S'
+    assert letter('b') == 'S'                    # just cleared
 print('OK')

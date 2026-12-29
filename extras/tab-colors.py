@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Color Herdr tab names by account, as a brush stroke, put gold stars on your main Claude tabs, and turn the selected tab white. Needs the quota-bar mod, which says which account each terminal uses.
+"""Color Herdr tab names by account, as a brush stroke, put gold stars on your main Claude tabs and the model's first letter in the stroke's bottom-left corner, and turn the selected tab white. Needs the quota-bar mod, which says which account each terminal uses.
 
 python3 tab-colors.py         turn on (safe to run again, e.g. after a Herdr update)
 python3 tab-colors.py --off   put the tab strip back
@@ -19,12 +19,15 @@ LOGIC = r'''      // tab-colors: begin
       const helper = /_(op|son)$/i.test(name); // helper chats: a fainter stroke
       const blend = (a, b, w) => "#" + [1, 3, 5].map(k => Math.round(parseInt(a.slice(k, k + 2), 16) * (1 - w) + parseInt(b.slice(k, k + 2), 16) * w).toString(16).padStart(2, "0")).join("");
       const paint = !team ? null : !helper ? team : c.active ? blend("#ffffff", team, 0.45) : blend("#14181f", team, 0.3);
+      const modelLetter = lead?.app === "claude-code" ? shared("claude.models")?.[lead?.terminal] : null; // quota-bar fills claude.models
       // two drawn ends and a plain middle, so a stroke fits a name of any length
       const stroke = text => div().relative().min_w(0).max_w(196).h(22).pl(11).pr(20).flex().items_center().font_bold().text_color(helper && !c.active ? team : "#14181f")
         .child(svg("mods/MOD/brush-left.svg").size(22).absolute().top(0).left(0).text_color(paint))
         .child(div().absolute().top(1.6).h(18.8).left(21).right(21).bg(paint))
         .child(svg("mods/MOD/brush-right.svg").size(22).absolute().top(0).right(0).text_color(paint))
-        .child(div().relative().min_w(0).truncate().child(text));
+        .child(div().relative().min_w(0).truncate().child(text))
+        // the model's first letter, tiny, bottom left (drawn: text this small did not show)
+        .when(["F", "H", "M", "O", "S"].includes(modelLetter), el => el.child(svg(`mods/MOD/letter-${modelLetter}.svg`).size(7).absolute().bottom(2).left(3).text_color("#14181f")));
       // main Claude chats, not their helpers: three gold stars at the logo's upper left, with room so they never cover it
       const starred = icon => !dir || helper ? icon : div().relative().flex_none().pl(20).child(icon)
         .child(image(`mods/MOD/spark${c.active ? "-light" : ""}.svg`).w(24).h(18).absolute().top(-6).left(-4)); // on the white tab: deeper gold, no glow
@@ -80,6 +83,26 @@ DRAWINGS = {
   <path d="M18 2Q20.72 15.28 34 18Q20.72 20.72 18 34Q15.28 20.72 2 18Q15.28 15.28 18 2Z" fill="url(#g0)"/>
   <path d="M39 1Q40.19 6.81 46 8Q40.19 9.19 39 15Q37.81 9.19 32 8Q37.81 6.81 39 1Z" fill="url(#g1)"/>
   <path d="M39 22Q40.02 26.98 45 28Q40.02 29.02 39 34Q37.98 29.02 33 28Q37.98 26.98 39 22Z" fill="url(#g2)"/>
+</svg>
+''',
+    "letter-F.svg": '''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10">
+  <path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="M2.3 8.8V1.2H8M2.3 4.8H7"/>
+</svg>
+''',
+    "letter-H.svg": '''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10">
+  <path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="M2 1.2V8.8M8 1.2V8.8M2 5H8"/>
+</svg>
+''',
+    "letter-M.svg": '''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10">
+  <path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="M1.5 8.8V1.2L5 5.5L8.5 1.2V8.8"/>
+</svg>
+''',
+    "letter-O.svg": '''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10">
+  <path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="M5 1.2C7.3 1.2 8.6 2.8 8.6 5S7.3 8.8 5 8.8S1.4 7.2 1.4 5S2.7 1.2 5 1.2Z"/>
+</svg>
+''',
+    "letter-S.svg": '''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10">
+  <path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="M8 2.3C7.3 1.5 6.3 1.2 5 1.2C3.2 1.2 2 2 2 3.1C2 5.7 8.2 4.3 8.2 6.9C8.2 8 6.9 8.8 5.1 8.8C3.7 8.8 2.6 8.4 1.9 7.6"/>
 </svg>
 ''',
 }
