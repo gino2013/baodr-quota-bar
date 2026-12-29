@@ -101,6 +101,9 @@ def spend():
     me = account_id()
     if c.get("me") != me:
         c = {"start": start, "base": None, "total": 0, "at": 0, "me": me}
+    cal = arg("--calibrate")  # --calibrate 96.15: the amount the billing page says is used; the gap to our count is kept for this month
+    if cal:
+        c["at"] = 0
     if time.time() - c["at"] > 300:
         # Herdr starts us with a short PATH: add where npm / nvm / Homebrew put ccusage and node
         dirs = sorted(glob.glob(HOME + "/.nvm/versions/node/*/bin")) + ["/opt/homebrew/bin", "/usr/local/bin"]
@@ -127,10 +130,20 @@ def spend():
             if c["base"] is None:
                 raise
         else:
+            seen = SEEN_USD
+            try:
+                k = load("calibration")
+                if k["start"] == start and k["me"] == me:
+                    seen = k["seen"]
+            except Exception:  # none yet: fall back to the config value
+                pass
+            if cal:
+                seen = round(float(cal) - c["total"], 2)
+                save("calibration", {"start": start, "me": me, "seen": seen, "at": time.time()})
             if me:
-                c["base"] = -SEEN_USD  # this account's own spend, plus what was already used before we looked
+                c["base"] = -seen  # this account's own spend, plus what was already used before we looked
             elif c["base"] is None:
-                c["base"] = c["total"] - SEEN_USD
+                c["base"] = c["total"] - seen
             c["at"] = time.time()
         json.dump(c, open(f, "w"))
     used = c["total"] - c["base"]

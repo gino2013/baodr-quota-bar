@@ -57,6 +57,12 @@ The bar also reads the rate limits from `~/.claude/statusline_input.json`, so `t
 
 Accounts billed by usage (enterprise, no 5h / weekly limits) show "month N%" left of a monthly budget. Create `~/.config/herdr-quota-bar.json`, e.g. `{"spend_accounts": ["me@company.com"], "spend_cap_usd": 100, "spend_already_used_usd": 0}`: accounts listed in `spend_accounts` always show the monthly budget (the e-mail is the one in `~/.claude.json`), `spend_cap_usd` is the budget, and `spend_already_used_usd` is `SEEN_USD` below. The spend comes from [ccusage](https://github.com/ryoppippi/ccusage), so install it (`npm i -g ccusage`); it cannot tell accounts apart, so it counts only what was spent since the first run each month, starting from `spend_already_used_usd` (what the admin page already showed). It is recalculated every 5 minutes at the lowest priority.
 
+**Making the monthly number match your billing page.** Local transcripts miss what other machines, claude.ai, etc. spent. Open your org's usage page, then run once (any time, e.g. each month):
+
+`python3 ~/.config/herdr-app/mods/quota-bar/usage.py --calibrate 96.15`
+
+(`96.15` = dollars the page says are used.) The gap to our own count is remembered for this month; later spend is added on top. It resets on the 1st, so calibrate again then. Nothing reads your login credentials.
+
 ## Chats are listed per account, and can be sorted
 
 "Who used the most" only lists chats of the Claude account that is signed in now (transcripts carry an `accountUuid`; chats without one are left out because their owner is unknown). The monthly budget is counted the same way: `ccusage` is given only this account's transcripts. The popup has a button to sort the list by usage or by time. It lists 5 chats; "more" shows 10, 20, then up to 30, and the list scrolls with the wheel or with the ▲ / ▼ buttons.
