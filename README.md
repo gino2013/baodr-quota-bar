@@ -75,6 +75,20 @@ python3 extras/tab-colors.py   # in this repo's folder
 
 Works with both of Herdr's tab strips (`sheet-tabs` and `tabs`). Run it again if a Herdr update removes the colors. `python3 extras/tab-colors.py --off` puts the strip back.
 
+## Clear reminder (optional)
+
+Long chats use more of your quota: every message sends the whole chat again. [extras/clear-reminder.py](extras/clear-reminder.py) tells you when to start fresh, and works in any terminal, with or without Herdr.
+
+```bash
+python3 extras/clear-reminder.py   # in this repo's folder
+```
+
+- After a Claude Code chat has been compacted twice, the status line shows a red reminder. Claude finishes its step, saves where it is, and stops.
+- Type `/clear`, then `/c`: the new chat goes on where the old one stopped.
+- Going to sleep? `/night` lets Claude carry on without stopping. Decisions that need you wait until morning. `/night off` ends it, or it ends by itself after 12 hours.
+
+It covers every account folder (`~/.claude`, `~/.claude2`, …), keeps the status line you have, and backs up `settings.json` first. `python3 extras/clear-reminder.py --off` puts everything back. macOS and Linux.
+
 ## Chats are listed per account, and can be sorted
 
 "Who used the most" only lists chats of the Claude account that is signed in now (transcripts carry an `accountUuid`; chats without one are left out because their owner is unknown). The monthly budget is counted the same way: `ccusage` is given only this account's transcripts. The popup has a button to sort the list by usage or by time. It lists 5 chats; "more" shows 10, 20, then up to 30, and the list scrolls with the wheel or with the ▲ / ▼ buttons.

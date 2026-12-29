@@ -69,6 +69,20 @@ python3 extras/tab-colors.py   # in this repo's folder
 
 Herdr 的兩種分頁列(`sheet-tabs`、`tabs`)都支援。更新 Herdr 後顏色不見了,再執行一次即可。還原:`python3 extras/tab-colors.py --off`。
 
+## 清理提醒(選用)
+
+對話越長越耗用量,因為每次都要把整段對話重送一遍。[extras/clear-reminder.py](extras/clear-reminder.py) 會提醒你什麼時候該重新開始。任何終端機都能用,不一定要有 Herdr。
+
+```bash
+python3 extras/clear-reminder.py   # in this repo's folder
+```
+
+- Claude Code 的對話壓縮滿兩次,狀態列會出現紅字提醒。Claude 會做完手上這一步、存好進度,然後停下來。
+- 輸入 `/clear`,再輸入 `/c`,新對話會從停下的地方接著做。
+- 要去睡覺時輸入 `/night`(守夜模式),Claude 會自己做下去不停;需要你決定的事留到早上。`/night off` 結束,忘了關的話 12 小時後自動結束。
+
+所有帳號資料夾(`~/.claude`、`~/.claude2`…)一次裝好,保留你原本的狀態列,並先備份 `settings.json`。還原:`python3 extras/clear-reminder.py --off`。支援 macOS 和 Linux。提醒文字是英文。
+
 ## 對話依帳號分開、可選排序
 
 「誰用掉最多」只列目前登入的 Claude 帳號的對話(紀錄檔裡有 `accountUuid`,沒有的舊紀錄分不出是誰的,不列入)。月預算也是同樣算法,只把這個帳號的紀錄交給 `ccusage`。彈窗上有按鈕,可在「依用量」和「依時間」排序之間切換。預設列 5 筆,按「更多」展開到 10、20,最多 30 筆;列表可用滾輪或 ▲／▼ 按鈕捲動。
