@@ -50,10 +50,12 @@ sudo find ~/.claude/projects -type f -exec chmod +a "user:$USER allow read,reada
 用量列要知道現在登入的是哪個帳號,不然切帳號後會一直顯示舊帳號的數字。Herdr 常常讀不到 `~/.claude.json`(只有執行 Claude Code 的使用者能讀),所以讓 Claude Code 的 statusline 把 email 寫到 Herdr 讀得到的檔案。在 `~/.claude/settings.json` 的 `statusLine` 指令裡,`tee` 前面加上:
 
 ```sh
-mkdir -p ~/.cache/herdr-quota-bar; jq -r '.oauthAccount.emailAddress // empty' ~/.claude.json > ~/.cache/herdr-quota-bar/acct; tee ~/.claude/statusline_input.json
+d=${CLAUDE_CONFIG_DIR:-$HOME/.claude}; jq -r '.oauthAccount.emailAddress // empty' \"${CLAUDE_CONFIG_DIR:-$HOME}/.claude.json\" > \"$d/statusline_acct\"; tee \"$d/statusline_input.json\"
 ```
 
 用量列也從 `~/.claude/statusline_input.json` 讀 5h／週額度,所以 `tee` 一定要寫這個檔(如果你有自己的 statusline 指令,接在後面用 `| 你的指令`)。
+
+同時開好幾個帳號(`CLAUDE_CONFIG_DIR=~/.claude2 claude`,資料夾名稱要是 `~/.claude*`):用量列顯示你所在終端機的帳號,切過去就立刻換。
 
 按用量計費的帳號(公司帳號,沒有 5h／週額度)會顯示「月 N%」,代表每月預算還剩多少。建立 `~/.config/herdr-quota-bar.json`,例如 `{"spend_accounts": ["me@company.com"], "spend_cap_usd": 100, "spend_already_used_usd": 0}`:`spend_accounts` 裡的帳號(信箱就是 `~/.claude.json` 裡的那個)固定顯示月預算,`spend_cap_usd` 是預算,`spend_already_used_usd` 是後台已顯示的金額。花費由 [ccusage](https://github.com/ryoppippi/ccusage) 算(請先 `npm i -g ccusage`),它分不出帳號,所以只算每月第一次執行後新增的花費,起點是 `spend_already_used_usd`(後台已顯示的金額)。每 5 分鐘用最低優先權重算一次。
 

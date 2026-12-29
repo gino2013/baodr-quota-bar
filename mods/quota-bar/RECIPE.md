@@ -24,7 +24,7 @@ hour's (last day's for weekly windows) once recorded, before that the average si
 - Claude: `~/.claude/statusline_input.json`, written by your Claude Code statusline.
   In `~/.claude/settings.json` (if you already have a statusline, add the `tee` to it instead):
 
-  `"statusLine": { "type": "command", "command": "tee ~/.claude/statusline_input.json >/dev/null" }`
+  `"statusLine": { "type": "command", "command": "tee \"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/statusline_input.json\" >/dev/null" }`
 
   The numbers appear after Claude Code's next reply.
 - Codex: the newest session log in `~/.codex/sessions/`.

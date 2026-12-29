@@ -1,6 +1,6 @@
 import { View, div, image } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle } from "gpui-base";
-import { exec, appHome, theme, checking, props, openOverlay } from "herdr";
+import { exec, appHome, theme, checking, props, openOverlay, focused, agents } from "herdr";
 
 const LEVELS = [5, 10, 20, 30];  // how many chats the popup lists: the "more" button steps through these
 const NAME_COLORS = { Claude: "#e8825f", Codex: "#5fb3ff", Antigravity: "#ff7ab8" };
@@ -17,11 +17,21 @@ export default class QuotaBar extends View {
     cx.timer.every(40000, cx => this.load(cx));
   }
 
+  // The numbers to show. Claude can be signed in to several accounts at once (one config dir each): take the
+  // account of the focused terminal, or the last one shown while something else has focus.
+  tools() {
+    const dir = props()?.detail ? props().dir : this.terminals?.[focused()?.terminal];
+    if (dir) this.dir = dir;
+    return (this.usage ?? []).map(p => p.name === "Claude" ? this.claudes?.[this.dir] ?? p : p);
+  }
+
   load(cx, ...args) {
     cx.spawn(async cx => {
       const r = await exec("python3", [`${appHome()}/mods/quota-bar/usage.py`, ...(props()?.zh ? ["--zh"] : []), ...args], { timeout: 120000 });
       const out = r.code === 0 ? JSON.parse(r.stdout) : null;
       this.usage = out?.tools;
+      this.claudes = out?.claudes;
+      this.terminals = out?.terminals;
       this.zh = out?.zh ?? this.zh;
       this.icons = out?.icons ?? this.icons;
       this.sort = out?.sort ?? this.sort;
@@ -82,7 +92,7 @@ export default class QuotaBar extends View {
 
   // The popup a click on a tool opens: every window of that tool, with its trend.
   detail(t) {
-    const p = (this.usage ?? []).find(p => p.name === props().detail) ?? props().data;
+    const p = this.tools().find(p => p.name === props().detail) ?? props().data;
     const all = [...(p?.sessions ?? [])].sort(this.sort === "time" ? (a, b) => b.last - a.last : (a, b) => b.pct - a.pct);
     const rows = all.slice(0, LEVELS[this.lv]);
     const zh = this.zh;
@@ -122,15 +132,19 @@ export default class QuotaBar extends View {
         .children(rows.map(r => this.session(r, Math.max(...rows.map(x => x.pct)), NAME_COLORS[p.name])))));
   }
 
-  render() {
+  render(cx) {
     const t = theme();
     if (props()?.detail) return this.detail(t);
+    // Another terminal, or its agent started / finished a reply: the saved numbers show at once, fresh ones follow.
+    const at = focused()?.terminal;
+    const now = at && `${at} ${agents().find(a => a.address === at)?.status}`;
+    if (now && now !== this.seen) { if (this.seen) this.load(cx); this.seen = now; }
     const zh = this.zh ?? Boolean(props()?.zh);
     const note = this.failed ? (zh ? "額度：python3 執行失敗" : "quota: python3 failed") : !this.usage ? (zh ? "讀取額度…" : "quota…") : !this.usage.length ? (zh ? "額度：沒找到支援的工具" : "quota: no supported tool found") : null;
     return h_flex().size_full().px(14).gap(22).items_center().justify_end().bg(t.chrome).border_t(1).border_color(t.border).text_size(15)
       .when(Boolean(note), el => el.child(div().text_color(t.muted).child(note)))
-      .children((this.usage ?? []).map(p => h_flex().id(p.name).gap(10).items_center()
-        .on_click(() => openOverlay({ mod: "quota-bar", props: { detail: p.name, zh, sort: this.sort, icons: this.icons, data: p }, kind: "popup", width: 340, height: p.sessions?.length || p.others?.length ? 640 : 360 }))
+      .children(this.tools().map(p => h_flex().id(p.name).gap(10).items_center()
+        .on_click(() => openOverlay({ mod: "quota-bar", props: { detail: p.name, dir: this.dir, zh, sort: this.sort, icons: this.icons, data: p }, kind: "popup", width: 340, height: p.sessions?.length || p.others?.length ? 640 : 360 }))
         .child(this.title(p.name))
         .children(p.quotas.map(q => this.quota(q)))
         .when(Boolean(p.current), el => el.child(div().text_color(t.muted).child(`${this.zh ? "最近對話" : "last chat"} ≈${p.current.pct}%`)))

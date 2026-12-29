@@ -50,10 +50,12 @@ sudo find ~/.claude/projects -type f -exec chmod +a "user:$USER allow read,reada
 The bar needs to know which Claude account is logged in, or after you switch it keeps showing the old account's numbers. `~/.claude.json` often can't be read by Herdr (it is private to whoever runs Claude Code), so have Claude Code's status line write the email to a file Herdr can read. In `~/.claude/settings.json`, put this before the `tee` in your `statusLine` command:
 
 ```sh
-mkdir -p ~/.cache/herdr-quota-bar; jq -r '.oauthAccount.emailAddress // empty' ~/.claude.json > ~/.cache/herdr-quota-bar/acct; tee ~/.claude/statusline_input.json
+d=${CLAUDE_CONFIG_DIR:-$HOME/.claude}; jq -r '.oauthAccount.emailAddress // empty' \"${CLAUDE_CONFIG_DIR:-$HOME}/.claude.json\" > \"$d/statusline_acct\"; tee \"$d/statusline_input.json\"
 ```
 
 The bar also reads the rate limits from `~/.claude/statusline_input.json`, so `tee` must write it (add `| your-statusline-command` after it if you use one).
+
+Several accounts open at once (`CLAUDE_CONFIG_DIR=~/.claude2 claude`, any `~/.claude*` folder): the bar shows the account of the terminal you are in, and changes the moment you switch.
 
 Accounts billed by usage (enterprise, no 5h / weekly limits) show "month N%" left of a monthly budget. Create `~/.config/herdr-quota-bar.json`, e.g. `{"spend_accounts": ["me@company.com"], "spend_cap_usd": 100, "spend_already_used_usd": 0}`: accounts listed in `spend_accounts` always show the monthly budget (the e-mail is the one in `~/.claude.json`), `spend_cap_usd` is the budget, and `spend_already_used_usd` is `SEEN_USD` below. The spend comes from [ccusage](https://github.com/ryoppippi/ccusage), so install it (`npm i -g ccusage`); it cannot tell accounts apart, so it counts only what was spent since the first run each month, starting from `spend_already_used_usd` (what the admin page already showed). It is recalculated every 5 minutes at the lowest priority.
 

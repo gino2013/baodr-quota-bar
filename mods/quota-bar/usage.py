@@ -1,5 +1,5 @@
 # Prints Claude / Codex / Antigravity quota left, and how fast it is going, as JSON. `--zh` for Chinese.
-import base64, calendar, datetime, glob, json, os, re, shutil, sqlite3, subprocess, sys, tempfile, time
+import base64, calendar, datetime, functools, glob, json, os, re, shutil, sqlite3, subprocess, sys, tempfile, time
 
 sys.dont_write_bytecode = True  # a run as root must not leave files the app user cannot replace
 HOME = os.path.expanduser("~")
@@ -13,6 +13,9 @@ try:
 except OSError:
     ZH = "--zh" in sys.argv
 WEEK = "週" if ZH else "7d"
+# One config dir per signed-in account (CLAUDE_CONFIG_DIR=~/.claude2 claude). CLAUDE is the one being read; the main loop sets it.
+CLAUDE_DIRS = sorted(d for d in glob.glob(HOME + "/.claude*") if os.path.isdir(d + "/sessions") or os.path.isdir(d + "/projects"))
+CLAUDE = HOME + "/.claude"
 AGY = shutil.which("agy") or HOME + "/.local/bin/agy"
 
 # Icons: --toggle-icons shows/hides them, --pick-icon NAME asks for an image, --reset-icon NAME restores ours.
@@ -84,6 +87,23 @@ except Exception:
 SPEND_ACCOUNTS = _cfg.get("spend_accounts", [])
 CAP_USD, SEEN_USD = _cfg.get("spend_cap_usd", 100), _cfg.get("spend_already_used_usd", 0)
 
+def per_dir(name):
+    """Cache name for the current config dir: "claude" for ~/.claude, "claude.claude2" for ~/.claude2."""
+    return name if CLAUDE == HOME + "/.claude" else name + os.path.basename(CLAUDE)
+
+def claude_acct():
+    """Email of the current config dir's account, written by its statusline command (.claude.json is private to the user who runs Claude Code)."""
+    for f in [CLAUDE + "/statusline_acct"] + ([CACHE + "/acct"] if CLAUDE == HOME + "/.claude" else []):  # the second is where older setups wrote it
+        try:
+            return open(f).read().strip()
+        except OSError:
+            pass
+    return ""
+
+def transcripts(me):
+    """Every chat file that may belong to `me`: an account can have been signed in under several config dirs."""
+    return [f for d in (CLAUDE_DIRS if me else [CLAUDE]) for f in glob.glob(d + "/projects/**/*.jsonl", recursive=True)]
+
 def spend():
     """Accounts billed by usage (enterprise) have no % limits: show what is left of CAP_USD this month, from ccusage, cached 5 min.
     ccusage can't tell accounts apart, so we count only the growth since the first call this month."""
@@ -111,13 +131,13 @@ def spend():
         try:
             tmp = tempfile.mkdtemp()
             if me:  # ccusage cannot tell accounts apart, but it reads what is in CLAUDE_CONFIG_DIR: give it only this account's chats
-                for t in glob.glob(HOME + "/.claude/projects/**/*.jsonl", recursive=True):
+                for t in transcripts(me):
                     try:
                         if os.path.getmtime(t) < start or me not in file_accounts(open(t, errors="ignore").readlines()):
                             continue
                     except OSError:  # a transcript closed to this user cannot be told apart: leave it out
                         continue
-                    dst = tmp + "/projects/" + os.path.relpath(t, HOME + "/.claude/projects")
+                    dst = tmp + "/projects/" + t.split("/projects/", 1)[1]
                     os.makedirs(os.path.dirname(dst), exist_ok=True)
                     os.symlink(t, dst)
                 env["CLAUDE_CONFIG_DIR"] = tmp
@@ -153,21 +173,18 @@ def spend():
 
 def account_id():
     """accountUuid of the signed-in Claude account, or "" when unknown. Transcripts name the account; ~/.claude.json is private to whoever runs Claude Code."""
+    acct = claude_acct()
     try:
-        acct = open(CACHE + "/acct").read().strip()
-    except OSError:
-        acct = ""
-    try:
-        for line in reversed(open(json.load(open(HOME + "/.claude/statusline_input.json"))["transcript_path"], errors="ignore").readlines()[-300:]):
+        for line in reversed(open(json.load(open(CLAUDE + "/statusline_input.json"))["transcript_path"], errors="ignore").readlines()[-300:]):
             if '"accountUuid"' in line:
                 uid = json.loads(line).get("accountUuid")
                 if uid:
-                    save("acct_uuid", {"acct": acct, "uuid": uid})
+                    save(per_dir("acct_uuid"), {"acct": acct, "uuid": uid})
                     return uid
     except Exception:
         pass
     try:
-        c = load("acct_uuid")
+        c = load(per_dir("acct_uuid"))
         return c["uuid"] if c["acct"] == acct else ""
     except Exception:
         return ""
@@ -183,17 +200,14 @@ def file_accounts(lines):
     return found
 
 def claude():
-    try:
-        acct = open(CACHE + "/acct").read().strip()  # written by the statusline command: ~/.claude.json is private to the user who runs Claude Code
-    except Exception:
-        acct = ""
+    acct = claude_acct()
     if acct and acct in SPEND_ACCOUNTS:
         return spend()
     try:
-        rl = json.load(open(HOME + "/.claude/statusline_input.json"))["rate_limits"]
-        save("claude", dict(rl, acct=acct))
+        rl = json.load(open(CLAUDE + "/statusline_input.json"))["rate_limits"]
+        save(per_dir("claude"), dict(rl, acct=acct))
     except Exception:  # a new session has no rate_limits yet: keep the last one, but never another account's
-        rl = load("claude")
+        rl = load(per_dir("claude"))
         if rl.get("acct", acct) != acct:
             return spend()
     return [quota(label, 100 - rl[key]["used_percentage"], rl[key]["resets_at"], seconds)
@@ -204,7 +218,7 @@ def claude_chats(start):
     found, seen = {}, set()
     me = account_id()
     # ponytail: rereads every transcript touched in the window on each call; cache by mtime if it gets slow.
-    for f in glob.glob(HOME + "/.claude/projects/**/*.jsonl", recursive=True):
+    for f in transcripts(me):
         try:  # transcripts written under sudo are closed to other users
             if os.path.getmtime(f) < start:
                 continue
@@ -244,7 +258,7 @@ def claude_chats(start):
                 s["last"] = max(s["last"], at)
             except (ValueError, KeyError, AttributeError):
                 continue
-    tabs = claude_tabs()
+    tabs = claude_tabs()[0]
     for sid, s in found.items():
         s["title"] = s.get("custom") or s.get("ai") or s["about"] or s["prompt"]
         s["id"] = str(sid)[:8]
@@ -252,19 +266,20 @@ def claude_chats(start):
         s["last"] = calendar.timegm(time.strptime(s["last"][:19], "%Y-%m-%dT%H:%M:%S")) if s["last"] else 0
     return found
 
+@functools.lru_cache(None)
 def claude_tabs():
-    """{session id: Herdr tab name} for the chats open right now; {} without Herdr."""
+    """({session id: Herdr tab name}, {terminal address: config dir}) for the chats open right now; empty without Herdr."""
     hc = shutil.which("hc") or HOME + "/.local/bin/herdr-core"
     if not os.path.exists(hc):
-        return {}
+        return {}, {}
     try:
         run = lambda *a: subprocess.run(a, capture_output=True, text=True, timeout=10).stdout
         where = {}
         for t in json.loads(run(hc, "ls"))["terminals"]:
-            where[json.loads(run(hc, "get", t["address"]))["pid"]] = t["where"].split(" / ")[-1]
+            where[json.loads(run(hc, "get", t["address"]))["pid"]] = (t["where"].split(" / ")[-1], t["address"])
         parent = dict(map(int, line.split()) for line in run("ps", "-axo", "pid=,ppid=").splitlines())
-        out = {}
-        for f in glob.glob(HOME + "/.claude/sessions/*.json"):
+        out, terms = {}, {}
+        for f in glob.glob(HOME + "/.claude*/sessions/*.json"):
             try:
                 d = json.load(open(f))
             except (OSError, ValueError):
@@ -273,10 +288,11 @@ def claude_tabs():
             while pid > 1 and pid not in where:  # claude runs under the terminal's shell, sometimes via sudo
                 pid = parent.get(pid, 0)
             if pid in where:
-                out[d["sessionId"]] = where[pid]
-        return out
+                out[d["sessionId"]], address = where[pid]
+                terms[address] = os.path.dirname(os.path.dirname(f))
+        return out, terms
     except Exception:
-        return {}
+        return {}, {}
 
 def codex_chats(start):
     names = {}
@@ -499,7 +515,7 @@ def who(name):
     """The account each tool is signed in with, or "" when unknown."""
     try:
         if name == "Claude":
-            return open(CACHE + "/acct").read().strip()
+            return claude_acct()
         if name == "Codex":
             t = json.load(open(HOME + "/.codex/auth.json"))["tokens"]["id_token"].split(".")[1]
             return json.loads(base64.urlsafe_b64decode(t + "=" * (-len(t) % 4))).get("email", "")
@@ -520,23 +536,33 @@ try:
     accounts = load("accounts")  # {tool: {account: {"at": when seen, "quotas": [[label, left, reset, seconds], ...]}}}
 except Exception:
     accounts = {}
-for name, installed, fn in (("Claude", os.path.isdir(HOME + "/.claude"), claude),
-                            ("Codex", os.path.isdir(HOME + "/.codex"), codex),
-                            ("Antigravity", os.path.exists(AGY), antigravity)):
+def last_used(d):
+    try:
+        return os.path.getmtime(d + "/statusline_input.json")
+    except OSError:
+        return 0
+
+claudes = {}  # {config dir: its Claude entry}, last used first: the bar shows the one the focused terminal runs
+for name, installed, fn, where in [("Claude", True, claude, d) for d in sorted(CLAUDE_DIRS, key=last_used, reverse=True)] + [
+        ("Codex", os.path.isdir(HOME + "/.codex"), codex, None), ("Antigravity", os.path.exists(AGY), antigravity, None)]:
     if installed:
+        CLAUDE = where or CLAUDE
         try:
             quotas = fn()
         except Exception:
             quotas = []
+        me = who(name)
         for q in quotas:
-            pace(history, f"{name} {q['label']}", q)
+            pace(history, f"{name} {me} {q['label']}" if where else f"{name} {q['label']}", q)
         # Other accounts: the last numbers seen while each was signed in (a window that has reset since shows 100%).
-        me, seen = who(name), accounts.setdefault(name, {})
-        if me and quotas:
-            seen[me] = {"at": time.time(), "quotas": [[q["label"], q["left"], q["at"], q["seconds"]] for q in quotas]}
-        others = [{"account": a, "seen": time.strftime("%m/%d %H:%M", time.localtime(s["at"])), "quotas": [quota(*q) for q in s["quotas"]]}
+        seen = accounts.setdefault(name, {})
+        if me and quotas and (not where or last_used(where) >= seen.get(me, {}).get("at", 0)):
+            seen[me] = {"at": last_used(where) if where else time.time(), "quotas": [[q["label"], q["left"], q["at"], q["seconds"]] for q in quotas]}
+        others = lambda me=me, seen=seen: [{"account": a, "seen": time.strftime("%m/%d %H:%M", time.localtime(s["at"])), "quotas": [quota(*q) for q in s["quotas"]]}
                   for a, s in sorted(seen.items(), key=lambda x: -x[1]["at"]) if a != me]
         result.append({"name": name, "quotas": quotas, "account": me, "others": others})
+        if where:
+            claudes[where] = result[-1]
         # Per chat, over the tool's shortest window.
         timed = sorted((q for q in quotas if q["at"]), key=lambda q: q["seconds"])
         if timed:
@@ -549,6 +575,9 @@ for name, installed, fn in (("Claude", os.path.isdir(HOME + "/.claude"), claude)
                     result[-1]["current"] = current
             except Exception:
                 pass
+for r in result:  # only now has every signed-in account been read
+    r["others"] = r["others"]()
+result = [r for r in result if r["name"] != "Claude" or r is next(iter(claudes.values()))]
 save("history", history)
 save("accounts", accounts)
-print(json.dumps({"zh": ZH, "sort": SORT, "icons": icons(), "tools": result}, ensure_ascii=False))
+print(json.dumps({"zh": ZH, "sort": SORT, "icons": icons(), "tools": result, "claudes": claudes, "terminals": claude_tabs()[1]}, ensure_ascii=False))
