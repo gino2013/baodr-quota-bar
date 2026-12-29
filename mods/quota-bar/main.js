@@ -8,6 +8,8 @@ const LEVEL_COLORS = { fast: "#ff4444", tight: "#ff9a2e", ok: "#7ee081" };
 // ls•••14@gmail.com: keep the first two and last two characters of the name part.
 const mask = a => String(a ?? "").replace(/^([^@]+)@/, (_m, n) => (n.length <= 4 ? n[0] + "•••" : n.slice(0, 2) + "•••" + n.slice(-2)) + "@");
 const tier = n => n >= 70 ? "#7ee081" : n >= 40 ? "#ffd84d" : n >= 15 ? "#ff9a2e" : "#ff4444";
+// 1234567 -> "1.2M"
+const count = n => n >= 999.95e6 ? `${(n / 1e9).toFixed(1)}B` : n >= 999.5e3 ? `${(n / 1e6).toFixed(1)}M` : n >= 1000 ? `${Math.round(n / 1000)}K` : String(n);
 
 export default class QuotaBar extends View {
   init(_props, cx) {
@@ -109,7 +111,9 @@ export default class QuotaBar extends View {
     return v_flex().gap(2)
       .child(h_flex().gap(8).justify_between()
         .child(div().font_bold().child(r.name))
-        .child(div().font_family("Helvetica Neue").font_bold().child(`${r.pct}%`)))
+        .child(h_flex().gap(6).items_center()
+          .when(r.tokens > 0, el => el.child(div().text_color(t.muted).text_size(12).child(count(r.tokens))))
+          .child(div().font_family("Helvetica Neue").font_bold().child(`${r.pct}%`))))
       .child(div().w(Math.max(4, Math.round(300 * r.pct / (top || 1)))).h(5).rounded(3).bg(color))
       .child(div().text_color(t.muted).text_size(12)
         .child([r.open ? null : (this.zh ? "已關閉的對話" : "closed"), r.when, r.about].filter(Boolean).join(" · ")));
@@ -169,6 +173,8 @@ export default class QuotaBar extends View {
           .when(rows.length > 5, e => e
             .child(this.button("up", "▲", null, () => this.step(rows.length, -3)))
             .child(this.button("down", "▼", null, () => this.step(rows.length, 3)))))))
+      .when(rows.length > 0 && p.tokens > 0, el => el.child(div().text_color(t.muted).text_size(12)
+        .child(zh ? `總用量 ${count(p.tokens)} tokens（含快取）` : `${count(p.tokens)} tokens in total (cache included)`)))
       .when(rows.length > 0, el => el.child(v_flex().id("rows").gap(8).flex_1().min_h(0).overflow_y_scroll().track_scroll(this.scroll)
         .children(rows.map(r => this.session(r, Math.max(...rows.map(x => x.pct)), NAME_COLORS[p.name])))));
   }

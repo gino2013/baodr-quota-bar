@@ -488,7 +488,7 @@ def breakdown(found, used):
             # An open chat goes by its tab's name; a closed one by its title.
             rows.append({"name": s.get("tab") or title, "when": hhmm(s["last"]), "open": bool(s.get("tab")),
                          "about": (("" if s["about"].startswith(title) else s["about"]) or (" ".join(s["title"].split()) if s.get("tab") else ""))[:26],
-                         "pct": round(s["weight"] / total * used, 1), "last": s["last"]})
+                         "pct": round(s["weight"] / total * used, 1), "tokens": s["tokens"], "last": s["last"]})
     return rows[:30], max(rows, key=lambda r: r["last"], default=None)
 
 def codex():
@@ -664,8 +664,9 @@ for name, installed, fn, where in [("Claude", True, claude, d) for d in sorted(C
             q = timed[0]
             try:
                 chats = {"Claude": claude_chats, "Codex": codex_chats, "Antigravity": antigravity_chats}[name]
-                rows, current = breakdown(chats(q["at"] - q["seconds"]), 100 - q["left"])
-                result[-1].update(sessions=rows, window=q["label"])
+                found = chats(q["at"] - q["seconds"])
+                rows, current = breakdown(found, 100 - q["left"])
+                result[-1].update(sessions=rows, window=q["label"], tokens=sum(s["tokens"] for s in found.values()))
                 if name == "Claude":
                     result[-1]["current"] = current
             except Exception:
