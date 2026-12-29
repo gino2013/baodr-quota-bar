@@ -67,7 +67,9 @@ Accounts billed by usage (enterprise, no 5h / weekly limits) show "month N%" lef
 
 ## Tab colors by account (optional)
 
-[extras/tab-colors.py](extras/tab-colors.py) colors the names in Herdr's tab strip: one color per Claude account (`~/.claude`, `~/.claude2`, …), plus one each for Codex and Antigravity. Main chats are filled; tabs named `…_Op` or `…_Son` (helper sessions) get an open frame. It needs the quota-bar mod running, which tells it the account of each terminal.
+![Tab colors](extras/tab-colors.png)
+
+[extras/tab-colors.py](extras/tab-colors.py) colors the names in Herdr's tab strip: one color per Claude account (`~/.claude`, `~/.claude2`, …), plus one each for Codex and Antigravity. Each name sits on a brush stroke in its color, fainter for tabs named `…_Op` or `…_Son` (helper sessions). The selected tab turns white. It needs the quota-bar mod running, which tells it the account of each terminal.
 
 ```sh
 python3 extras/tab-colors.py   # in this repo's folder
