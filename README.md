@@ -22,8 +22,21 @@ git clone https://github.com/gino2013/herdr-quota-bar
 cp -R herdr-quota-bar/mods/quota-bar ~/.config/herdr-app/mods/
 ```
 
-Needs `python3`; Claude needs one statusline setting (see [RECIPE.md](mods/quota-bar/RECIPE.md)).
-Tools you don't have are hidden. Tested on macOS only.
+Claude Code users need one more step (the bar gets its numbers from the status line): add this to `~/.claude/settings.json`, at the top level:
+
+```json
+"statusLine": { "type": "command", "command": "tee \"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/statusline_input.json\" >/dev/null" }
+```
+
+Already have a `statusLine`? Don't replace it: put the `tee` in front of your command (swap `your-statusline-command` for yours, keeping the `\"` escapes):
+
+```json
+"statusLine": { "type": "command", "command": "tee \"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/statusline_input.json\" | your-statusline-command" }
+```
+
+Then restart Claude Code; numbers appear after it has answered once. Still "no data yet"? Run `grep -c rate_limits ~/.claude/statusline_input.json`: no such file means the setting did not take effect; `0` means no answer yet, or your account has no 5-hour / weekly limits (API key, usage-based billing).
+
+Needs `python3`. Tools you don't have are hidden. Tested on macOS only.
 
 ## Using it
 

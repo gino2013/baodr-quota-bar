@@ -22,8 +22,21 @@ git clone https://github.com/gino2013/herdr-quota-bar
 cp -R herdr-quota-bar/mods/quota-bar ~/.config/herdr-app/mods/
 ```
 
-需要 `python3`；Claude 要多一行 statusline 設定（見 [RECIPE.md](mods/quota-bar/RECIPE.md)）。
-沒裝的工具不會顯示。目前只在 macOS 測過。
+用 Claude Code 還要多一步（額度列的數字來自 status line）：在 `~/.claude/settings.json` 最外層加：
+
+```json
+"statusLine": { "type": "command", "command": "tee \"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/statusline_input.json\" >/dev/null" }
+```
+
+已經有 `statusLine` 就不要蓋掉：把 `tee` 接在你原本的指令前面（`your-statusline-command` 換成你的指令，`\"` 跳脫要保留）：
+
+```json
+"statusLine": { "type": "command", "command": "tee \"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/statusline_input.json\" | your-statusline-command" }
+```
+
+然後重開 Claude Code，等它回答一次後才有數字。還是顯示「還沒有資料」？執行 `grep -c rate_limits ~/.claude/statusline_input.json`：沒有這個檔案代表設定沒生效；`0` 代表還沒回答過，或帳號沒有 5 小時／每週額度（API 金鑰、按用量計費）。
+
+需要 `python3`。沒裝的工具不會顯示。目前只在 macOS 測過。
 
 ## 使用
 
