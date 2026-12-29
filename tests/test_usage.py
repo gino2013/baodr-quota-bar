@@ -81,4 +81,19 @@ assert codex(later, [hit], [numbers(-100,later)]) == [0,70]             # whiche
 assert codex(0, [numbers(-100,time.time()-10), hit]) == [100,70]        # that window has reset since
 assert codex(later, [hit], [numbers(-10,later)]) == [6,70]              # newer numbers win
 assert codex(later, [numbers(-100,later), done(-50, last_agent_message='"codex_error_info":"usage_limit_exceeded"')]) == [6,70]
+# Antigravity at its limit still reports 2%: its log says the quota is used up
+def agy(left, reset, wait):
+    with tempfile.TemporaryDirectory() as h:
+        log = h+'/.gemini/antigravity-cli/log'; os.makedirs(log); os.makedirs(h+'/.local/bin'); os.makedirs(h+'/.claude')
+        b = dict(window='weekly', remaining_fraction=left, reset_time=time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(reset)))
+        out = json.dumps(dict(command=dict(data=dict(groups=[dict(name='G', buckets=[b])]))))
+        open(h+'/.local/bin/agy','w').write(f"#!/bin/sh\n[ $1 = --version ] && echo 1.2.0 || echo '{out}'\n"); os.chmod(h+'/.local/bin/agy',0o755)
+        at = time.strftime('%m%d %H:%M:%S', time.localtime(time.time()-3600))
+        open(log+'/cli-1.log','w').write(f'I{at}.0 1 a.go:1] hi\nE{at}.0 1 a.go:1] (HTTP 429): Individual quota reached. Resets in {wait}.: again Resets in {wait}.\n')
+        o = subprocess.run([sys.executable,'-B',U,'--zh'],env=dict(HOME=h,PATH='/usr/bin:/bin'),capture_output=True,text=True)
+        return [t for t in json.loads(o.stdout)['tools'] if t['name']=='Antigravity'][0]['quotas'][0]['left']
+soon = time.time()-3600+100*3600+5*60
+assert agy(.0167, soon, '100h5m0s') == 0
+assert agy(.0167, soon, '20h5m0s') == 2      # an error from another window
+assert agy(.5, soon, '100h5m0s') == 50       # topped up since
 print('OK')

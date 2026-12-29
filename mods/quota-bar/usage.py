@@ -548,6 +548,25 @@ def agy_run(*args):
         return subprocess.run([AGY, *args], cwd=tmp, stdin=subprocess.DEVNULL, capture_output=True, text=True,
                               timeout=25, env={**os.environ, "BROWSER": "false"}).stdout
 
+def utc(text):
+    return calendar.timegm(time.strptime(text[:19], "%Y-%m-%dT%H:%M:%S"))
+
+def agy_resets():
+    """When the used-up quotas Antigravity ran into will reset, from its "Individual quota reached ... Resets in 142h34m10s" log lines."""
+    out = []
+    for f in glob.glob(HOME + "/.gemini/antigravity-cli/log/cli-*.log"):
+        written = os.path.getmtime(f)
+        if time.time() - written > 7 * 86400:
+            continue
+        for month, day, clock, wait in set(re.findall(r"^E(\d\d)(\d\d) (\d\d:\d\d:\d\d).*?Individual quota reached.*?Resets in ((?:\d+[dhms])+)", open(f, errors="ignore").read(), re.M)):
+            # The log has local time and no year: the year the file was last written, or the one before
+            for year in (time.localtime(written).tm_year, time.localtime(written).tm_year - 1):
+                at = time.mktime(time.strptime(f"{year}-{month}-{day} {clock}", "%Y-%m-%d %H:%M:%S"))
+                if at <= written + 60:
+                    out.append(at + sum(int(n) * {"d": 86400, "h": 3600, "m": 60, "s": 1}[u] for n, u in re.findall(r"(\d+)([dhms])", wait)))
+                    break
+    return out
+
 def antigravity():
     path = CACHE + "/agy.json"
     if not os.path.exists(path) or time.time() - os.path.getmtime(path) > 300:  # the call takes seconds
@@ -557,7 +576,12 @@ def antigravity():
             assert version >= (1, 1, 11)
             out = agy_run("-p", "/usage", "--output-format", "json")
             line = next(l for l in out.splitlines() if l.startswith("{"))
-            save("agy", json.loads(line)["command"]["data"]["groups"])
+            groups, resets = json.loads(line)["command"]["data"]["groups"], agy_resets()
+            for b in (b for g in groups for b in g["buckets"]):
+                # At its limit Antigravity still reports a percent or two left. A bucket with more than 5% was topped up since.
+                if b["remaining_fraction"] < 0.05 and any(abs(r - utc(b["reset_time"])) < 300 for r in resets):
+                    b["remaining_fraction"] = 0
+            save("agy", groups)
         except Exception:
             save("agy", load("agy") if os.path.exists(path) else [])
     groups = load("agy")
@@ -567,8 +591,7 @@ def antigravity():
             label = WEEK if b["window"] == "weekly" else b["window"]
             if len(groups) > 1:
                 label = f"{g['name'].split()[0]} {label}"
-            reset = calendar.timegm(time.strptime(b["reset_time"][:19], "%Y-%m-%dT%H:%M:%S"))
-            out.append(quota(label, 100 * b["remaining_fraction"], reset, 604800 if b["window"] == "weekly" else 18000))
+            out.append(quota(label, 100 * b["remaining_fraction"], utc(b["reset_time"]), 604800 if b["window"] == "weekly" else 18000))
     return out
 
 def pace(history, key, q):
