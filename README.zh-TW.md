@@ -45,6 +45,8 @@ sudo find ~/.claude/projects -type d -exec chmod +a "user:$USER allow list,searc
 sudo find ~/.claude/projects -type f -exec chmod +a "user:$USER allow read,readattr,readextattr,readsecurity" {} +
 ```
 
+點進哪個終端機，就立刻查那個帳號的數字；視窗看得到時每 3 秒再查一次。對話排行和 Antigravity 更新得比較慢。Claude 回覆月額度已用完時，不管估算剩多少，都直接顯示 0%。
+
 ## 切換 Claude 帳號(或按用量計費的公司帳號)
 
 用量列要知道現在登入的是哪個帳號,不然切帳號後會一直顯示舊帳號的數字。Herdr 常常讀不到 `~/.claude.json`(只有執行 Claude Code 的使用者能讀),所以讓 Claude Code 的 statusline 把 email 寫到 Herdr 讀得到的檔案。在 `~/.claude/settings.json` 的 `statusLine` 指令裡,`tee` 前面加上:
