@@ -174,7 +174,7 @@ export default class QuotaBar extends View {
             .child(this.button("up", "▲", null, () => this.step(rows.length, -3)))
             .child(this.button("down", "▼", null, () => this.step(rows.length, 3)))))))
       .when(rows.length > 0 && p.tokens > 0, el => el.child(div().text_color(t.muted).text_size(12)
-        .child(zh ? `總用量 ${count(p.tokens)} tokens（含快取）` : `${count(p.tokens)} tokens in total (cache included)`)))
+        .child(zh ? `已用 ${count(p.tokens)}／總量${p.limit > 0 ? `約 ${count(p.limit)}` : "還算不出來"} tokens（含快取）` : `${count(p.tokens)} of ${p.limit > 0 ? `about ${count(p.limit)}` : "?"} tokens (cache included)`)))
       .when(rows.length > 0, el => el.child(v_flex().id("rows").gap(8).flex_1().min_h(0).overflow_y_scroll().track_scroll(this.scroll)
         .children(rows.map(r => this.session(r, Math.max(...rows.map(x => x.pct)), NAME_COLORS[p.name])))));
   }
