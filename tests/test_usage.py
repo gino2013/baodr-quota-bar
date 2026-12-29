@@ -49,4 +49,16 @@ with tempfile.TemporaryDirectory() as h:
     add(ans(-100,LIM),end=''); assert quick()==[2]   # the line is still being written
     add(end='\n'); assert quick()==[0]
     add(ans(-50)); assert quick()==[2]               # the limit was raised
+
+# tokens: each chat's own count and the total of the window, cache included; older replies and repeats are left out
+with tempfile.TemporaryDirectory() as h:
+    c, cd = h+'/.claude', h+'/.cache/herdr-quota-bar'; os.makedirs(c+'/projects/p'); os.makedirs(cd)
+    open(c+'/statusline_acct','w').write('you@example.com'); json.dump(dict(acct='you@example.com',uuid='A'),open(cd+'/acct_uuid.json','w'))
+    json.dump(dict(rate_limits=dict(five_hour=dict(used_percentage=10,resets_at=time.time()+9000))),open(c+'/statusline_input.json','w'))
+    def said(sid,mid,d,n): return dict(type='assistant',timestamp=iso(d),sessionId=sid,message=dict(id=mid,model='claude-x',usage=dict(input_tokens=n,output_tokens=1,cache_read_input_tokens=2,cache_creation_input_tokens=3)))
+    for sid,rows in dict(a=[said('a','1',-100,1000),said('a','1',-100,1000),said('a','0',-20000,5000)],b=[said('b','2',-50,10)]).items():
+        open(f'{c}/projects/p/{sid}.jsonl','w').write('\n'.join(map(json.dumps,[own('A')]+rows))+'\n')
+    o=subprocess.run([sys.executable,'-B',U,'--zh'],env=dict(HOME=h,PATH='/usr/bin:/bin'),capture_output=True,text=True)
+    t=[x for x in json.loads(o.stdout)['tools'] if x['name']=='Claude'][0]
+    assert [r['tokens'] for r in t['sessions']]==[1006,16] and t['tokens']==1022,(t,o.stderr[-500:])
 print('OK')
