@@ -65,7 +65,7 @@ d=${CLAUDE_CONFIG_DIR:-$HOME/.claude}; jq -r '.oauthAccount.emailAddress // empt
 
 ![分頁顏色](extras/tab-colors.png)
 
-[extras/tab-colors.py](extras/tab-colors.py) 會替 Herdr 分頁列的名稱上色：同一個 Claude 帳號（`~/.claude`、`~/.claude2`…）同一個顏色，Codex 和 Antigravity 各一色。名稱底下是一道刷筆痕，結尾是 `_Op` 或 `_Son` 的幫手分頁顏色比較暗。點到的分頁整格變白。需要同時使用 quota-bar，由它提供每個終端機的帳號。
+[extras/tab-colors.py](extras/tab-colors.py) 會替 Herdr 分頁列的名稱上色：同一個 Claude 帳號（`~/.claude`、`~/.claude2`…）同一個顏色，Codex 和 Antigravity 各一色。名稱底下是一道刷筆痕，結尾是 `_Op` 或 `_Son` 的幫手分頁顏色比較暗。主要的 Claude 分頁（不是幫手的）圖示旁會有三顆金色星星。點到的分頁整格變白。需要同時使用 quota-bar，由它提供每個終端機的帳號。
 
 ```sh
 python3 extras/tab-colors.py   # in this repo's folder
