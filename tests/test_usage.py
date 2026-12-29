@@ -61,4 +61,24 @@ with tempfile.TemporaryDirectory() as h:
     o=subprocess.run([sys.executable,'-B',U,'--zh'],env=dict(HOME=h,PATH='/usr/bin:/bin'),capture_output=True,text=True)
     t=[x for x in json.loads(o.stdout)['tools'] if x['name']=='Claude'][0]
     assert [r['tokens'] for r in t['sessions']]==[1006,16] and t['tokens']==1022 and t['limit']==10220,(t,o.stderr[-500:])
+# Codex at its usage limit: the fullest window shows 0% until it resets or newer numbers come
+def codex(reset, *files):
+    with tempfile.TemporaryDirectory() as h:
+        d = h+'/.codex/sessions/2026/01/01'; os.makedirs(d); os.makedirs(h+'/.claude'); os.makedirs(h+'/.cache/herdr-quota-bar')
+        for i,rows in enumerate(files):
+            open(f'{d}/{i}.jsonl','w').write('\n'.join(json.dumps(r, separators=(',', ':')) for r in rows)+'\n')
+        o = subprocess.run([sys.executable,'-B',U,'--quick',h+'/.claude'],env=dict(HOME=h,PATH='/usr/bin:/bin'),capture_output=True,text=True)
+        return [q['left'] for q in json.loads(o.stdout)['Codex']]
+def numbers(d, reset):
+    w = lambda used, minutes, at: dict(used_percent=used, window_minutes=minutes, resets_at=at)
+    return dict(timestamp=iso(d), type='event_msg', payload=dict(type='token_count', rate_limits=dict(primary=w(94,300,reset), secondary=w(30,10080,time.time()+500000))))
+def done(d, **more): return dict(timestamp=iso(d), type='event_msg', payload=dict(type='task_complete', **more))
+hit = done(-50, error=dict(codex_error_info='usage_limit_exceeded', message='x'))
+later = time.time()+9000
+assert codex(later, [numbers(-100,later), hit]) == [0,70]
+assert codex(later, [numbers(-100,later)], [hit]) == [0,70]             # the error is in another chat's file
+assert codex(later, [hit], [numbers(-100,later)]) == [0,70]             # whichever file was written last
+assert codex(0, [numbers(-100,time.time()-10), hit]) == [100,70]        # that window has reset since
+assert codex(later, [hit], [numbers(-10,later)]) == [6,70]              # newer numbers win
+assert codex(later, [numbers(-100,later), done(-50, last_agent_message='"codex_error_info":"usage_limit_exceeded"')]) == [6,70]
 print('OK')

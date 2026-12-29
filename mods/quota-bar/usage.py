@@ -514,19 +514,34 @@ def breakdown(found, used):
 
 def codex():
     files = sorted(glob.glob(HOME + "/.codex/sessions/*/*/*/*.jsonl"), key=os.path.getmtime, reverse=True)
+    stamp, windows, hit = "", [], ""  # newest record with numbers, and newest usage-limit error, by timestamp
     for f in files[:5]:
         for line in reversed(open(f, errors="ignore").readlines()):
-            if '"rate_limits":{' in line:
-                rl = json.loads(line)["payload"]["rate_limits"]
-                out = []
-                for w in (rl.get("primary"), rl.get("secondary")):
-                    if w:
-                        minutes = w.get("window_minutes") or 0
-                        label = WEEK if minutes == 10080 else f"{round(minutes / 60)}h"
-                        out.append(quota(label, 100 - w["used_percent"], w["resets_at"], minutes * 60))
-                if out:  # a record with no windows (primary and secondary both null) says nothing: keep looking
-                    return out
-    raise LookupError
+            if '"codex_error_info":"usage_limit_exceeded"' in line:
+                r = json.loads(line)
+                p = r.get("payload") or {}
+                if p.get("type") == "task_complete" and (p.get("error") or {}).get("codex_error_info") == "usage_limit_exceeded":
+                    hit = max(hit, r["timestamp"])
+            elif '"rate_limits":{' in line:
+                r = json.loads(line)
+                rl = r["payload"]["rate_limits"]
+                found = [w for w in (rl.get("primary"), rl.get("secondary")) if w]
+                if found:  # a record with no windows (primary and secondary both null) says nothing: keep looking
+                    if r.get("timestamp", "") >= stamp:
+                        stamp, windows = r.get("timestamp", ""), found
+                    break
+    if not windows:
+        raise LookupError
+    # A newer usage-limit error means the window with the least left is used up, until that window resets
+    full = max(windows, key=lambda w: w["used_percent"])
+    blocked = hit > stamp and datetime.datetime.fromisoformat(hit.replace("Z", "+00:00")).timestamp() < full["resets_at"]
+    out = []
+    for w in windows:
+        minutes = w.get("window_minutes") or 0
+        label = WEEK if minutes == 10080 else f"{round(minutes / 60)}h"
+        used = 100 if blocked and w is full else w["used_percent"]
+        out.append(quota(label, 100 - used, w["resets_at"], minutes * 60))
+    return out
 
 def agy_run(*args):
     with tempfile.TemporaryDirectory() as tmp:
