@@ -1,6 +1,6 @@
 import { View, div, image } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle } from "gpui-base";
-import { exec, appHome, theme, checking, props, openOverlay, focused, agents } from "herdr";
+import { exec, appHome, theme, checking, props, openOverlay, focused, agents, shared, setShared } from "herdr";
 
 const LEVELS = [5, 10, 20, 30];  // how many chats the popup lists: the "more" button steps through these
 const NAME_COLORS = { Claude: "#e8825f", Codex: "#5fb3ff", Antigravity: "#ff7ab8" };
@@ -32,6 +32,8 @@ export default class QuotaBar extends View {
       this.usage = out?.tools;
       this.claudes = out?.claudes;
       this.terminals = out?.terminals;
+      // other mods (a tab strip, say) can colour a terminal by its account: {terminal: config dir}
+      if (out?.terminals && JSON.stringify(shared("claude.accounts")) !== JSON.stringify(out.terminals)) setShared("claude.accounts", out.terminals);
       this.zh = out?.zh ?? this.zh;
       this.icons = out?.icons ?? this.icons;
       this.sort = out?.sort ?? this.sort;

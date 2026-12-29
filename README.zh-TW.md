@@ -59,6 +59,16 @@ d=${CLAUDE_CONFIG_DIR:-$HOME/.claude}; jq -r '.oauthAccount.emailAddress // empt
 
 按用量計費的帳號(公司帳號,沒有 5h／週額度)會顯示「月 N%」,代表每月預算還剩多少。建立 `~/.config/herdr-quota-bar.json`,例如 `{"spend_accounts": ["me@company.com"], "spend_cap_usd": 100, "spend_already_used_usd": 0}`:`spend_accounts` 裡的帳號(信箱就是 `~/.claude.json` 裡的那個)固定顯示月預算,`spend_cap_usd` 是預算,`spend_already_used_usd` 是後台已顯示的金額。花費由 [ccusage](https://github.com/ryoppippi/ccusage) 算(請先 `npm i -g ccusage`),它分不出帳號,所以只算每月第一次執行後新增的花費,起點是 `spend_already_used_usd`(後台已顯示的金額)。每 5 分鐘用最低優先權重算一次。
 
+## 分頁依帳號標色（選用）
+
+[extras/tab-colors.py](extras/tab-colors.py) 會替 Herdr 分頁列的名稱上色：同一個 Claude 帳號（`~/.claude`、`~/.claude2`…）同一個顏色，Codex 和 Antigravity 各一色。主對話是實心；名稱結尾是 `_Op` 或 `_Son` 的幫手分頁是空心框。需要同時使用 quota-bar，由它提供每個終端機的帳號。
+
+```sh
+python3 extras/tab-colors.py   # in this repo's folder
+```
+
+Herdr 的兩種分頁列(`sheet-tabs`、`tabs`)都支援。更新 Herdr 後顏色不見了,再執行一次即可。還原:`python3 extras/tab-colors.py --off`。
+
 ## 對話依帳號分開、可選排序
 
 「誰用掉最多」只列目前登入的 Claude 帳號的對話(紀錄檔裡有 `accountUuid`,沒有的舊紀錄分不出是誰的,不列入)。月預算也是同樣算法,只把這個帳號的紀錄交給 `ccusage`。彈窗上有按鈕,可在「依用量」和「依時間」排序之間切換。預設列 5 筆,按「更多」展開到 10、20,最多 30 筆;列表可用滾輪或 ▲／▼ 按鈕捲動。

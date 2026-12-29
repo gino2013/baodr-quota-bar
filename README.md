@@ -65,6 +65,16 @@ Accounts billed by usage (enterprise, no 5h / weekly limits) show "month N%" lef
 
 (`96.15` = dollars the page says are used.) The gap to our own count is remembered for this month; later spend is added on top. It resets on the 1st, so calibrate again then. Nothing reads your login credentials.
 
+## Tab colors by account (optional)
+
+[extras/tab-colors.py](extras/tab-colors.py) colors the names in Herdr's tab strip: one color per Claude account (`~/.claude`, `~/.claude2`, …), plus one each for Codex and Antigravity. Main chats are filled; tabs named `…_Op` or `…_Son` (helper sessions) get an open frame. It needs the quota-bar mod running, which tells it the account of each terminal.
+
+```sh
+python3 extras/tab-colors.py   # in this repo's folder
+```
+
+Works with both of Herdr's tab strips (`sheet-tabs` and `tabs`). Run it again if a Herdr update removes the colors. `python3 extras/tab-colors.py --off` puts the strip back.
+
 ## Chats are listed per account, and can be sorted
 
 "Who used the most" only lists chats of the Claude account that is signed in now (transcripts carry an `accountUuid`; chats without one are left out because their owner is unknown). The monthly budget is counted the same way: `ccusage` is given only this account's transcripts. The popup has a button to sort the list by usage or by time. It lists 5 chats; "more" shows 10, 20, then up to 30, and the list scrolls with the wheel or with the ▲ / ▼ buttons.
