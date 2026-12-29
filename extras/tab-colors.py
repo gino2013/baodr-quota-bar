@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Color Herdr tab names by account. Needs the quota-bar mod, which says which account each terminal uses.
+"""Color Herdr tab names by account, as a brush stroke, and turn the selected tab white. Needs the quota-bar mod, which says which account each terminal uses.
 
 python3 tab-colors.py         turn on (safe to run again, e.g. after a Herdr update)
 python3 tab-colors.py --off   put the tab strip back
@@ -16,10 +16,43 @@ LOGIC = r'''      // tab-colors: begin
       const colors = ["#ff9a4d", "#5cc8ff", "#7ee081", "#ff7fb5", "#f2e9d0", "#4fd6c4", "#ff8a80", "#c6e05a"];
       const nth = !dir ? 0 : dir === ".claude" ? 0 : /\d+$/.test(dir) ? Number(/\d+$/.exec(dir)[0]) - 1 : [...dir].reduce((n, ch) => n * 31 + ch.codePointAt(0) >>> 0, 0);
       const team = lead?.app === "codex" ? "#a79bff" : lead?.app === "antigravity" ? "#ffd84d" : dir ? colors[Math.max(0, nth) % colors.length] : null;
-      const helper = /_(op|son)$/i.test(name); // helper chats: open frame instead of a filled one
+      const helper = /_(op|son)$/i.test(name); // helper chats: a fainter stroke
+      const blend = (a, b, w) => "#" + [1, 3, 5].map(k => Math.round(parseInt(a.slice(k, k + 2), 16) * (1 - w) + parseInt(b.slice(k, k + 2), 16) * w).toString(16).padStart(2, "0")).join("");
+      const paint = !team ? null : !helper ? team : c.active ? blend("#ffffff", team, 0.45) : blend("#14181f", team, 0.3);
+      // two drawn ends and a plain middle, so a stroke fits a name of any length
+      const stroke = text => div().relative().min_w(0).max_w(196).h(22).pl(11).pr(20).flex().items_center().font_bold().text_color(helper && !c.active ? team : "#14181f")
+        .child(svg("mods/MOD/brush-left.svg").size(22).absolute().top(0).left(0).text_color(paint))
+        .child(div().absolute().top(1.6).h(18.8).left(21).right(21).bg(paint))
+        .child(svg("mods/MOD/brush-right.svg").size(22).absolute().top(0).right(0).text_color(paint))
+        .child(div().relative().min_w(0).truncate().child(text));
       // tab-colors: end
 '''
-FRAME = '/* tab-colors */.when(Boolean(team), el => el.px(6).py(1).rounded(5).border(1).border_color(team).when(helper, e => e.text_color(team)).when(!helper, e => e.bg(team).text_color("#14181f")))/* end */'
+mark = lambda code: f"/* tab-colors */{code}/* end */"  # everything is put in between marks, so off() can take it out again
+WHITE, DARK = mark('c.active ? "#ffffff" : '), mark('c.active ? "#14181f" : ')
+# What makes the selected tab white, for each strip: (text in Herdr's source, what goes in front of its last part)
+SELECTED = {
+    "sheet-tabs": [
+        ("const sheetColor = ", "(onSheet.find(", mark('"#ffffff" ?? ')),
+        ('c.status === "working", el => el.child(svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(', "t.working)", DARK),
+        ('Boolean(c.zoomed), el => el.child(svg("mods/pane/unzoom.svg").size(12).flex_none().text_color(', "t.accent)", DARK),
+    ],
+    "tabs": [
+        (".bg(", "c.active ? t.raised : t.chrome)", WHITE),
+        (".text_color(", "c.active ? t.foreground : t.muted)", DARK),
+        ("        .hover(s => s.bg(", 't.hover))\n        .on_mouse_down("left", (e, cx) => { cx.stop_propagation(); this.pressed = i;', WHITE),
+        ('c.status === "working", el => el.child(svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(', "t.working)", DARK),
+    ],
+}
+BRUSH = {
+    "brush-left.svg": '''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 22 22">
+  <path fill="currentColor" d="M22 1.6C16 .8 10 1.3 5.2 2.2 3.4 2.6 3.8 3.6 5 3.9 3 4.4 1.6 5.4 2.6 6.4 1 7.4.4 9 1.6 10 .2 11.4.6 13 2 13.8 1 15 1.8 16.4 3.4 16.9 2.6 18 3.6 19.4 5.4 19.7 11 20.9 16 20.9 22 20.4Z"/>
+</svg>
+''',
+    "brush-right.svg": '''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 22 22">
+  <path fill="currentColor" d="M0 1.6C5 1 10 1.2 14.6 2 13 2.7 11.6 3.2 10.6 3.8 14 3.7 17.6 4 20.4 4.8 17.4 5.6 14 6 9.4 6.5 9.2 6.8 9.2 7 9.4 7.3 13 7.2 16 7.5 18.2 8.1 15.4 8.9 11 9.2 6 9.7 5.8 10 5.8 10.3 6 10.6 11.6 10.4 17 10.8 21.6 11.9 17.2 12.8 12 13.2 8 13.5 7.8 13.8 7.8 14 8 14.3 11.6 14.2 14.8 14.6 17 15.3 13.8 16.1 9 16.4 4.6 16.8 4.4 17.1 4.4 17.3 4.6 17.6 9 17.6 12.4 18 14.8 18.8 10 20.4 5 20.9 0 20.4Z"/>
+</svg>
+''',
+}
 
 
 def off(s):
@@ -27,14 +60,21 @@ def off(s):
     return re.sub(r"/\* tab-colors \*/.*?/\* end \*/", "", s)
 
 
-def on(s):
+def on(s, mod):
     """The colored source, or None when this Herdr draws its tabs in a way we don't know."""
     s = off(s)
     if not re.search(r'import \{[^}]*\bshared\b[^}]*\} from "herdr"', s):
         return None
-    s, a = re.subn(r"^ +const name = label\(c, lead\);\n", lambda m: m[0] + LOGIC, s, flags=re.M)
-    s, b = re.subn(r"\.max_w\(170\)\.truncate\(\)(?=\.child\((?:name|c\.zoomed)\b)", lambda m: m[0] + FRAME, s)
-    return s if a == b == 1 else None
+    s, a = re.subn(r"^ +const name = label\(c, lead\);\n", lambda m: m[0] + LOGIC.replace("MOD", mod), s, flags=re.M)
+    s, b = re.subn(r"(?<=\.child\()(div\(\)(?:\.min_w\(0\))?\.max_w\(170\)\.truncate\(\)\.child\((name|c\.zoomed \? `\$\{name\} Z` : name)\)\))",
+                   lambda m: mark(f"team ? stroke({m[2]}) : ") + m[1], s)
+    if not a == b == 1:
+        return None
+    for before, after, code in SELECTED[mod]:
+        if s.count(before + after) != 1:
+            return None
+        s = s.replace(before + after, before + code + after)
+    return s
 
 
 def main():
@@ -48,10 +88,15 @@ def main():
         if not path.is_file():
             continue
         old = path.read_text(encoding="utf-8")
-        new = off(old) if undo else on(old)
+        new = off(old) if undo else on(old, mod)
         if new is None:
             print(f"{mod}: left alone, this version draws its tabs differently")
             continue
+        for name, drawing in BRUSH.items():
+            if undo:
+                (path.parent / name).unlink(missing_ok=True)
+            else:
+                (path.parent / name).write_text(drawing, encoding="utf-8")
         if new != old:
             path.write_text(new, encoding="utf-8")  # Herdr reloads a mod when its file is saved
         print(f"{mod}: {'restored' if undo else 'colored'}")
