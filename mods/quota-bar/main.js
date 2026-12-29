@@ -119,6 +119,18 @@ export default class QuotaBar extends View {
         .child([r.open ? null : (this.zh ? "已關閉的對話" : "closed"), r.when, r.about].filter(Boolean).join(" · ")));
   }
 
+  // Tokens used (coloured like the quota left) and the estimated limit of the window.
+  tokens(p) {
+    const t = theme(), zh = this.zh, left = p.quotas.find(q => q.label === p.window)?.left ?? 100;
+    const num = (n, color) => div().font_family("Helvetica Neue").font_bold().text_size(15).text_color(color).child(n);
+    return h_flex().gap(4).items_center().text_color(t.muted).text_size(12)
+      .when(zh, el => el.child("已用"))
+      .child(num(count(p.tokens), tier(left)))
+      .child(zh ? "／總量約" : "of about")
+      .child(num(p.limit > 0 ? count(p.limit) : "?", t.foreground))
+      .child(zh ? "tokens（含快取）" : "tokens (cache included)");
+  }
+
   // Move the chat list three rows up or down from what is on screen now (wheel scrolling included).
   // ponytail: rows are taken as equal height; that is close enough for a three-row step.
   step(n, by) {
@@ -173,8 +185,7 @@ export default class QuotaBar extends View {
           .when(rows.length > 5, e => e
             .child(this.button("up", "▲", null, () => this.step(rows.length, -3)))
             .child(this.button("down", "▼", null, () => this.step(rows.length, 3)))))))
-      .when(rows.length > 0 && p.tokens > 0, el => el.child(div().text_color(t.muted).text_size(12)
-        .child(zh ? `已用 ${count(p.tokens)}／總量${p.limit > 0 ? `約 ${count(p.limit)}` : "還算不出來"} tokens（含快取）` : `${count(p.tokens)} of ${p.limit > 0 ? `about ${count(p.limit)}` : "?"} tokens (cache included)`)))
+      .when(rows.length > 0 && p.tokens > 0, el => el.child(this.tokens(p)))
       .when(rows.length > 0, el => el.child(v_flex().id("rows").gap(8).flex_1().min_h(0).overflow_y_scroll().track_scroll(this.scroll)
         .children(rows.map(r => this.session(r, Math.max(...rows.map(x => x.pct)), NAME_COLORS[p.name])))));
   }
