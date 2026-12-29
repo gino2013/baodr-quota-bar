@@ -58,11 +58,13 @@ def sort_mode():
     if "--toggle-sort" in sys.argv:
         os.makedirs(CACHE, exist_ok=True)
         os.remove(flag) if os.path.exists(flag) else open(flag, "w").close()
-    return "time" if os.path.exists(flag) else "usage"
 
-SORT = sort_mode()
+def saved_sort():
+    return "time" if os.path.exists(CACHE + "/sort-time") else "usage"
 
-def icons():
+sort_mode()
+
+def change_icons():
     if "--toggle-icons" in sys.argv:
         os.makedirs(CACHE, exist_ok=True)
         hidden = CACHE + "/icons-off"
@@ -75,10 +77,29 @@ def icons():
             else:
                 for f in glob.glob(f"{CUSTOM}/{name}-*.png"):
                     os.remove(f)
+
+def icons():
     if os.path.exists(CACHE + "/icons-off"):
         return {}
     path = lambda n: (sorted(glob.glob(f"{CUSTOM}/{n}-*.png")) or [f"{MOD}/icons/{n}.png"])[-1]
     return {n: "mods/quota-bar/" + os.path.relpath(path(n), MOD) for n in ("Claude", "Codex", "Antigravity")}
+
+change_icons()
+# A click on icons or sort order changes no numbers: answer with the last ones at once. A full reading takes many seconds,
+# and a few clicks in a row would use up the programs Herdr runs at a time, so that every other mod waits.
+if {"--lang", "--toggle-icons", "--pick-icon", "--reset-icon", "--toggle-sort"} & set(sys.argv):
+    try:
+        read_at = os.stat(CACHE + "/last.json")
+        last = json.load(open(CACHE + "/last.json"))
+        last.update(icons=icons(), sort=saved_sort())
+        with open(f"{CACHE}/last.{os.getpid()}", "w") as f:
+            json.dump(last, f, ensure_ascii=False)
+        os.utime(f.name, ns=(read_at.st_atime_ns, read_at.st_mtime_ns))  # the numbers are as old as they were
+        os.replace(f.name, CACHE + "/last.json")
+        print(json.dumps({**last, "zh": ZH}, ensure_ascii=False))
+        sys.exit()
+    except (OSError, ValueError, KeyError):  # no answer yet: read everything
+        pass
 
 def quota(label, left, reset, seconds):
     if reset <= time.time():
@@ -678,7 +699,7 @@ for r in result:  # only now has every signed-in account been read
 result = [r for r in result if r["name"] != "Claude" or r is next(iter(claudes.values()))]
 save("history", history)
 save("accounts", accounts)
-answer = json.dumps({"zh": ZH, "sort": SORT, "icons": icons(), "tools": result, "claudes": claudes, "terminals": claude_tabs()[1]}, ensure_ascii=False)
+answer = json.dumps({"zh": ZH, "sort": saved_sort(), "icons": icons(), "tools": result, "claudes": claudes, "terminals": claude_tabs()[1]}, ensure_ascii=False)
 try:
     with open(f"{CACHE}/last.{os.getpid()}", "w") as f:
         f.write(answer)

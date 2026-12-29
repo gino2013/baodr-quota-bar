@@ -34,7 +34,7 @@ Tools you don't have are hidden. Tested on macOS only.
 - ⚠ means that window will run out before it resets.
 - The `中` / `EN` button switches language.
 
-**Icons:** the "icons" button on the bar shows or hides them. Click a tool, then "use my image" to pick your own (kept on your machine) or "default icon" to restore. The three bundled icons are all rights reserved, not covered by the MIT license.
+**Icons:** the "Icon" button on the bar shows or hides them. Click a tool, then "use my image" to pick your own (kept on your machine) or "default icon" to restore. The three bundled icons are all rights reserved, not covered by the MIT license.
 
 Themes and backgrounds: [herdr-themes](https://github.com/gino2013/herdr-themes)
 

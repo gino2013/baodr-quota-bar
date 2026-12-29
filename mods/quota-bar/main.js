@@ -65,8 +65,15 @@ export default class QuotaBar extends View {
     return (this.usage ?? []).map(p => this.live(p.name === "Claude" ? this.claudes?.[this.dir] ?? p : p));
   }
 
+  // Other mods can follow the language of the bar (shared.json: lang).
+  tellLang() {
+    const lang = this.zh ? "zh" : "en";
+    if (this.zh !== undefined && shared("lang") !== lang) setShared("lang", lang);
+  }
+
   load(cx, ...args) {
     cx.spawn(async cx => {
+      const asked = this.zh;
       const r = await exec("python3", [`${appHome()}/mods/quota-bar/usage.py`, ...(props()?.zh ? ["--zh"] : []), ...args], { timeout: 120000 });
       const out = r.code === 0 ? JSON.parse(r.stdout) : null;
       this.usage = out?.tools;
@@ -78,7 +85,8 @@ export default class QuotaBar extends View {
       const brief = v => ({ quotas: (v?.quotas ?? []).map(({ label, left, reset, at, level, lines }) => ({ label, left, reset, at, level, lines: lines?.slice(0, 1) })) });
       const left = out?.tools && { claudes: Object.fromEntries(Object.entries(out.claudes ?? {}).map(([dir, v]) => [dir.split(/[\\/]/).pop(), brief(v)])), tools: out.tools.filter(v => v.name !== "Claude").map(v => ({ name: v.name, ...brief(v) })) };
       if (left && JSON.stringify(shared("quota.left")) !== JSON.stringify(left)) setShared("quota.left", left);
-      this.zh = out?.zh ?? this.zh;
+      if (this.zh === asked) this.zh = out?.zh ?? this.zh;  // the language was switched meanwhile: keep the new one
+      this.tellLang();
       this.icons = out?.icons ?? this.icons;
       this.sort = out?.sort ?? this.sort;
       this.failed = r.code !== 0;
@@ -219,7 +227,7 @@ export default class QuotaBar extends View {
         .children(p.quotas.map(q => this.quota(q, false, p.name === open)))
         .when(Boolean(p.current), el => el.child(div().text_color(soft(p)).child(`${this.zh ? "最近對話" : "last chat"} ≈${p.current.pct}%`)))
         .when(!p.quotas.length, el => el.child(div().text_color(soft(p)).child(zh ? "還沒有資料" : "no data yet")))))
-      .child(this.button("icons", zh ? "頭像" : "icons", ["--toggle-icons"]))
-      .child(this.button("lang", zh ? "EN" : "中", ["--lang", zh ? "en" : "zh"], () => { this.zh = !zh; }));
+      .child(this.button("icons", "Icon", ["--toggle-icons"]))
+      .child(this.button("lang", zh ? "EN" : "中", ["--lang", zh ? "en" : "zh"], () => { this.zh = !zh; this.tellLang(); }));
   }
 }
