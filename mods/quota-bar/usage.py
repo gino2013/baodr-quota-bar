@@ -13,6 +13,8 @@ try:
 except OSError:
     ZH = "--zh" in sys.argv
 WEEK = "週" if ZH else "7d"
+# --quick ~/.claude2: only the numbers of that account and of Codex, in a fraction of a second. The bar asks for it every few seconds.
+QUICK = sys.argv[sys.argv.index("--quick") + 1] if "--quick" in sys.argv else ""
 # Herdr runs one copy per bar, all on the same timer: the first one reads everything, the rest wait for it and reuse its answer.
 if not set(sys.argv[1:]) - {"--zh"}:
     try:
@@ -86,7 +88,10 @@ def quota(label, left, reset, seconds):
 
 def save(name, data):
     os.makedirs(CACHE, exist_ok=True)
-    json.dump(data, open(f"{CACHE}/{name}.json", "w"))
+    tmp = f"{CACHE}/{name}.{os.getpid()}"
+    with open(tmp, "w") as f:
+        json.dump(data, f)
+    os.replace(tmp, f"{CACHE}/{name}.json")  # the quick look and the full one can run at the same time
 
 def load(name):
     return json.load(open(f"{CACHE}/{name}.json"))
@@ -131,13 +136,16 @@ def spend():
             raise ValueError
     except Exception:
         c = {"start": start, "base": None, "total": 0, "at": 0}
-    me = account_id()
+    try:
+        me = load(per_dir("acct_uuid"))["uuid"] if QUICK else account_id()
+    except Exception:
+        me = account_id()
     if c.get("me") != me:
         c = {"start": start, "base": None, "total": 0, "at": 0, "me": me}
     cal = arg("--calibrate")  # --calibrate 96.15: the amount the billing page says is used; the gap to our count is kept for this month
     if cal:
         c["at"] = 0
-    if time.time() - c["at"] > 300:
+    if time.time() - c["at"] > 300 and not (QUICK and c["base"] is not None):
         # Herdr starts us with a short PATH: add where npm / nvm / Homebrew put ccusage and node
         dirs = sorted(glob.glob(HOME + "/.nvm/versions/node/*/bin")) + ["/opt/homebrew/bin", "/usr/local/bin"]
         env = dict(os.environ, PATH=os.pathsep.join(dirs + [os.environ.get("PATH", "")]))
@@ -180,9 +188,55 @@ def spend():
             c["at"] = time.time()
         json.dump(c, open(f, "w"))
     used = c["total"] - c["base"]
-    q = quota("月" if ZH else "mo", max(0, 100 - used / CAP_USD * 100), end, end - start)
+    q = quota("月" if ZH else "mo", 0 if limit_hit(transcripts(me), me, start) else max(0, 100 - used / CAP_USD * 100), end, end - start)
     q["spent"] = round(used, 2)
     return [q]
+
+def limit_hit(files, me, start):
+    """True when the account's newest answer since `start` is "You've hit your individual spend limit": our own count is only an estimate, that is a fact.
+    An ordinary answer after it means the limit was raised. Reads only what was added to each chat since the last time."""
+    try:
+        known = load("limit")
+    except Exception:
+        known = {}
+    now = {}
+    for f in files:
+        try:
+            st = os.stat(f)
+            if st.st_mtime < start:
+                continue
+            k = known.get(f)
+            if not k or k["size"] > st.st_size:
+                k = {"size": 0, "who": "", "said": {}}  # said: {account: [last limit message, last ordinary answer]}
+            if k["size"] < st.st_size:
+                with open(f, "rb") as h:
+                    h.seek(k["size"])
+                    new = h.read()
+                new = new[:new.rfind(b"\n") + 1]  # a line still being written waits for the next time
+                k["size"] += len(new)
+                for l in new.splitlines():
+                    if b'"accountUuid"' not in l and (b'"type":"assistant"' not in l.replace(b": ", b":", 9) or b'"timestamp"' not in l):
+                        continue
+                    try:
+                        d = json.loads(l)
+                    except ValueError:
+                        continue
+                    if d.get("accountUuid"):
+                        if not k["who"] and "" in k["said"]:  # what was said before the first name belongs to that name
+                            k["said"][d["accountUuid"]] = k["said"].pop("")
+                        k["who"] = d["accountUuid"]
+                    if d.get("type") == "assistant" and d.get("timestamp"):
+                        bad = bool(d.get("isApiErrorMessage"))
+                        if not bad or "spend limit" in json.dumps(d.get("message")):  # another error says nothing about the budget
+                            k["said"].setdefault(k["who"], ["", ""])[0 if bad else 1] = d["timestamp"]
+            now[f] = k
+        except OSError:
+            continue
+    if now != known:
+        save("limit", {**known, **now} if QUICK else now)
+    said = [v for k in now.values() for who, v in k["said"].items() if not me or who == me]
+    hit, ok = (max((v[n] for v in said), default="") for n in (0, 1))
+    return hit > ok and hit >= time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(start))
 
 def account_id():
     """accountUuid of the signed-in Claude account, or "" when unknown. Transcripts name the account; ~/.claude.json is private to whoever runs Claude Code."""
@@ -218,6 +272,14 @@ def claude():
         return spend()
     try:
         rl = json.load(open(CLAUDE + "/statusline_input.json"))["rate_limits"]
+        try:  # an older chat of the same account writes its old numbers now and then: within one window, use only goes up
+            # ponytail: a limit given back early without a new reset time shows only in the next window
+            old = load(per_dir("claude"))
+            for k in ("five_hour", "seven_day"):
+                if old.get("acct") == acct and rl.get(k) and old.get(k) and abs(old[k]["resets_at"] - rl[k]["resets_at"]) < 120:
+                    rl[k]["used_percentage"] = max(rl[k]["used_percentage"], old[k]["used_percentage"])
+        except (OSError, ValueError, KeyError):
+            pass
         save(per_dir("claude"), dict(rl, acct=acct))
     except Exception:  # a new session has no rate_limits yet: keep the last one, but never another account's
         rl = load(per_dir("claude"))
@@ -526,6 +588,8 @@ def pace(history, key, q):
         d15 = recent(900)[0]
         since = int(span // 60)
         lines.append(f"最近 15 分掉 {d15}%，{since} 分鐘掉 {drop}%" if ZH else f"down {d15}% in 15m, {drop}% in {since}m")
+    if q["left"] == 0:
+        lines = ["用完了" if ZH else "used up", lines[3]]
     q["lines"] = lines
 
 def who(name):
@@ -558,6 +622,20 @@ def last_used(d):
         return os.path.getmtime(d + "/statusline_input.json")
     except OSError:
         return 0
+
+if QUICK:
+    answer = {}
+    for name, fn, key in (("Claude", claude, QUICK), ("Codex", codex, "Codex")):
+        CLAUDE = QUICK
+        try:
+            quotas = fn()
+            for q in quotas:
+                pace(history, f"Claude {who(name)} {q['label']}" if name == "Claude" else f"Codex {q['label']}", q)
+            answer[key] = quotas
+        except Exception:
+            pass
+    print(json.dumps(answer, ensure_ascii=False))
+    sys.exit()
 
 claudes = {}  # {config dir: its Claude entry}, last used first: the bar shows the one the focused terminal runs
 for name, installed, fn, where in [("Claude", True, claude, d) for d in sorted(CLAUDE_DIRS, key=last_used, reverse=True)] + [

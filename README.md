@@ -45,6 +45,8 @@ sudo find ~/.claude/projects -type d -exec chmod +a "user:$USER allow list,searc
 sudo find ~/.claude/projects -type f -exec chmod +a "user:$USER allow read,readattr,readextattr,readsecurity" {} +
 ```
 
+The numbers of the focused terminal are looked up as soon as you click into it, then every 3 seconds while the window can be seen. The chat lists and Antigravity follow more slowly. When Claude says the monthly spend limit is reached, the bar shows 0% whatever the estimate says.
+
 ## Switching Claude accounts (or an enterprise account with a $ budget)
 
 The bar needs to know which Claude account is logged in, or after you switch it keeps showing the old account's numbers. `~/.claude.json` often can't be read by Herdr (it is private to whoever runs Claude Code), so have Claude Code's status line write the email to a file Herdr can read. In `~/.claude/settings.json`, put this before the `tee` in your `statusLine` command:

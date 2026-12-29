@@ -1,6 +1,6 @@
 import { View, div, image } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle } from "gpui-base";
-import { exec, appHome, theme, checking, props, openOverlay, focused, agents, shared, setShared } from "herdr";
+import { exec, appHome, theme, checking, props, openOverlay, focused, agents, shared, setShared, window } from "herdr";
 
 const LEVELS = [5, 10, 20, 30];  // how many chats the popup lists: the "more" button steps through these
 const NAME_COLORS = { Claude: "#e8825f", Codex: "#5fb3ff", Antigravity: "#ff7ab8" };
@@ -12,17 +12,52 @@ const tier = n => n >= 70 ? "#7ee081" : n >= 40 ? "#ffd84d" : n >= 15 ? "#ff9a2e
 export default class QuotaBar extends View {
   init(_props, cx) {
     if (checking()) return;
-    if (props()?.data) { this.zh = Boolean(props().zh); this.sort = props().sort; this.icons = props().icons; this.lv = 0; this.scroll = ScrollHandle.new(); return; }  // a popup gets the bar's numbers, language and sort order with it: no second slow run
+    if (props()?.data) { this.zh = Boolean(props().zh); this.sort = props().sort; this.icons = props().icons; this.lv = 0; this.scroll = ScrollHandle.new(); this.keep(cx); return; }  // a popup gets the bar's numbers, language and sort order with it: no second slow run
     this.load(cx);
     cx.timer.every(40000, cx => this.load(cx));
+    this.keep(cx);
+  }
+
+  // The full reading takes a while (it counts every chat), so the numbers themselves are looked up on their own:
+  // at once when another terminal gets the focus, and every 3 seconds while the window can be seen.
+  keep(cx) {
+    this.quick(cx);
+    cx.timer.every(3000, cx => { if (window()?.visible !== false) this.quick(cx); });
+  }
+
+  quick(cx) {
+    const dir = this.dirNow();
+    if (!dir) return;
+    if (this.asking) { this.again = this.asking !== dir; return; }  // the focus moved on meanwhile: ask again right after
+    this.asking = dir;
+    cx.spawn(async cx => {
+      try {
+        const r = await exec("python3", [`${appHome()}/mods/quota-bar/usage.py`, ...(this.zh ?? props()?.zh ? ["--zh"] : []), "--quick", dir], { timeout: 20000 });
+        const out = r.code === 0 ? JSON.parse(r.stdout) : null;
+        if (out && JSON.stringify(out) !== JSON.stringify(this.fresh?.[dir])) { this.fresh = { ...this.fresh, [dir]: out }; cx.notify(); }
+      } catch { /* the next look is 3 seconds away */ }
+      this.asking = null;
+      if (this.again) { this.again = false; this.quick(cx); }
+    });
+  }
+
+  dirNow() {
+    const dir = props()?.detail ? props().dir : this.terminals?.[focused()?.terminal];
+    if (dir) this.dir = dir;
+    return this.dir;
+  }
+
+  // A tool's entry with its newest numbers in place of those of the last full reading.
+  live(p) {
+    const quotas = this.fresh?.[this.dir]?.[p?.name === "Claude" ? this.dir : p?.name];
+    return quotas?.length ? { ...p, quotas } : p;
   }
 
   // The numbers to show. Claude can be signed in to several accounts at once (one config dir each): take the
   // account of the focused terminal, or the last one shown while something else has focus.
   tools() {
-    const dir = props()?.detail ? props().dir : this.terminals?.[focused()?.terminal];
-    if (dir) this.dir = dir;
-    return (this.usage ?? []).map(p => p.name === "Claude" ? this.claudes?.[this.dir] ?? p : p);
+    this.dirNow();
+    return (this.usage ?? []).map(p => this.live(p.name === "Claude" ? this.claudes?.[this.dir] ?? p : p));
   }
 
   load(cx, ...args) {
@@ -98,7 +133,7 @@ export default class QuotaBar extends View {
 
   // The popup a click on a tool opens: every window of that tool, with its trend.
   detail(t) {
-    const p = this.tools().find(p => p.name === props().detail) ?? props().data;
+    const p = this.tools().find(p => p.name === props().detail) ?? this.live(props().data);
     const all = [...(p?.sessions ?? [])].sort(this.sort === "time" ? (a, b) => b.last - a.last : (a, b) => b.pct - a.pct);
     const rows = all.slice(0, LEVELS[this.lv]);
     const zh = this.zh;
@@ -144,7 +179,7 @@ export default class QuotaBar extends View {
     // Another terminal, or its agent started / finished a reply: the saved numbers show at once, fresh ones follow.
     const at = focused()?.terminal;
     const now = at && `${at} ${agents().find(a => a.address === at)?.status}`;
-    if (now && now !== this.seen) { if (this.seen) this.load(cx); this.seen = now; }
+    if (now && now !== this.seen) { if (this.seen) { this.quick(cx); this.load(cx); } this.seen = now; }
     const zh = this.zh ?? Boolean(props()?.zh);
     const note = this.failed ? (zh ? "額度：python3 執行失敗" : "quota: python3 failed") : !this.usage ? (zh ? "讀取額度…" : "quota…") : !this.usage.length ? (zh ? "額度：沒找到支援的工具" : "quota: no supported tool found") : null;
     return h_flex().size_full().px(14).gap(22).items_center().justify_end().bg(t.chrome).border_t(1).border_color(t.border).text_size(15)
