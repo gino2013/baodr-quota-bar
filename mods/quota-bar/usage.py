@@ -666,7 +666,9 @@ for name, installed, fn, where in [("Claude", True, claude, d) for d in sorted(C
                 chats = {"Claude": claude_chats, "Codex": codex_chats, "Antigravity": antigravity_chats}[name]
                 found = chats(q["at"] - q["seconds"])
                 rows, current = breakdown(found, 100 - q["left"])
-                result[-1].update(sessions=rows, window=q["label"], tokens=sum(s["tokens"] for s in found.values()))
+                tokens, used = sum(s["tokens"] for s in found.values()), 100 - q["left"]
+                # ponytail: no tool publishes its limit in tokens; used / used% is rough while only a few whole percent are gone
+                result[-1].update(sessions=rows, window=q["label"], tokens=tokens, limit=round(tokens / used * 100) if used > 0 else 0)
                 if name == "Claude":
                     result[-1]["current"] = current
             except Exception:

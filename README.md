@@ -38,7 +38,7 @@ Tools you don't have are hidden. Tested on macOS only.
 
 Themes and backgrounds: [herdr-themes](https://github.com/gino2013/herdr-themes)
 
-**Who used the most:** click Claude, Codex or Antigravity to see up to five chats that used the most in the current window (the shortest one that tool reports), each with its name, when it last ran, what you last asked, its tokens and an estimated share; the line under the heading is the total for that window (cache included). The bar also shows the share of your latest Claude chat. Everything is read on this machine only: `~/.claude/projects`, `~/.codex` and `~/.gemini`. If you run Claude Code with `sudo`, those logs are closed to the app; on macOS you can grant your account read access:
+**Who used the most:** click Claude, Codex or Antigravity to see up to five chats that used the most in the current window (the shortest one that tool reports), each with its name, when it last ran, what you last asked, its tokens and an estimated share; the line under the heading is the tokens used in that window and the estimated limit (cache included; tokens used ÷ percent used, so it is rough early in a window, and too low if you also use the plan on other machines or the web). The bar also shows the share of your latest Claude chat. Everything is read on this machine only: `~/.claude/projects`, `~/.codex` and `~/.gemini`. If you run Claude Code with `sudo`, those logs are closed to the app; on macOS you can grant your account read access:
 
 ```sh
 sudo find ~/.claude/projects -type d -exec chmod +a "user:$USER allow list,search,readattr,readextattr,readsecurity,file_inherit,directory_inherit" {} +

@@ -60,5 +60,5 @@ with tempfile.TemporaryDirectory() as h:
         open(f'{c}/projects/p/{sid}.jsonl','w').write('\n'.join(map(json.dumps,[own('A')]+rows))+'\n')
     o=subprocess.run([sys.executable,'-B',U,'--zh'],env=dict(HOME=h,PATH='/usr/bin:/bin'),capture_output=True,text=True)
     t=[x for x in json.loads(o.stdout)['tools'] if x['name']=='Claude'][0]
-    assert [r['tokens'] for r in t['sessions']]==[1006,16] and t['tokens']==1022,(t,o.stderr[-500:])
+    assert [r['tokens'] for r in t['sessions']]==[1006,16] and t['tokens']==1022 and t['limit']==10220,(t,o.stderr[-500:])
 print('OK')
