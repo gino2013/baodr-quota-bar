@@ -1,5 +1,5 @@
 # Prints Claude / Codex / Antigravity quota left, and how fast it is going, as JSON. `--zh` for Chinese.
-import base64, calendar, datetime, functools, glob, json, os, re, shutil, sqlite3, subprocess, sys, tempfile, time
+import base64, calendar, datetime, fcntl, functools, glob, json, os, re, shutil, sqlite3, subprocess, sys, tempfile, time
 
 sys.dont_write_bytecode = True  # a run as root must not leave files the app user cannot replace
 HOME = os.path.expanduser("~")
@@ -13,6 +13,19 @@ try:
 except OSError:
     ZH = "--zh" in sys.argv
 WEEK = "週" if ZH else "7d"
+# Herdr runs one copy per bar, all on the same timer: the first one reads everything, the rest wait for it and reuse its answer.
+if not set(sys.argv[1:]) - {"--zh"}:
+    try:
+        os.makedirs(CACHE, exist_ok=True)
+        LOCK = open(CACHE + "/lock", "w")  # held until this process ends
+        fcntl.flock(LOCK, fcntl.LOCK_EX)
+        if 0 <= time.time() - os.path.getmtime(CACHE + "/last.json") < 30:
+            last = open(CACHE + "/last.json").read()
+            if json.loads(last)["zh"] == ZH:
+                print(last)
+                sys.exit()
+    except (OSError, ValueError, KeyError):  # no answer yet, or not ours to open: read it ourselves
+        pass
 # One config dir per signed-in account (CLAUDE_CONFIG_DIR=~/.claude2 claude). CLAUDE is the one being read; the main loop sets it.
 CLAUDE_DIRS = sorted(d for d in glob.glob(HOME + "/.claude*") if os.path.isdir(d + "/sessions") or os.path.isdir(d + "/projects"))
 CLAUDE = HOME + "/.claude"
@@ -268,7 +281,8 @@ def claude_chats(start):
 
 @functools.lru_cache(None)
 def claude_tabs():
-    """({session id: Herdr tab name}, {terminal address: config dir}) for the chats open right now; empty without Herdr."""
+    """({session id: Herdr tab name}, {terminal address: config dir}) for the chats open right now; empty without Herdr.
+    The second is None when Herdr did not answer, so the bar keeps the map it had."""
     hc = shutil.which("hc") or HOME + "/.local/bin/herdr-core"
     if not os.path.exists(hc):
         return {}, {}
@@ -276,7 +290,10 @@ def claude_tabs():
         run = lambda *a: subprocess.run(a, capture_output=True, text=True, timeout=10).stdout
         where = {}
         for t in json.loads(run(hc, "ls"))["terminals"]:
-            where[json.loads(run(hc, "get", t["address"]))["pid"]] = (t["where"].split(" / ")[-1], t["address"])
+            try:
+                where[json.loads(run(hc, "get", t["address"]))["pid"]] = (t["where"].split(" / ")[-1], t["address"])
+            except (ValueError, KeyError):  # closed since the list was made: leave out this one only
+                continue
         parent = dict(map(int, line.split()) for line in run("ps", "-axo", "pid=,ppid=").splitlines())
         out, terms = {}, {}
         for f in glob.glob(HOME + "/.claude*/sessions/*.json"):
@@ -292,7 +309,7 @@ def claude_tabs():
                 terms[address] = os.path.dirname(os.path.dirname(f))
         return out, terms
     except Exception:
-        return {}, {}
+        return {}, None
 
 def codex_chats(start):
     names = {}
@@ -580,4 +597,11 @@ for r in result:  # only now has every signed-in account been read
 result = [r for r in result if r["name"] != "Claude" or r is next(iter(claudes.values()))]
 save("history", history)
 save("accounts", accounts)
-print(json.dumps({"zh": ZH, "sort": SORT, "icons": icons(), "tools": result, "claudes": claudes, "terminals": claude_tabs()[1]}, ensure_ascii=False))
+answer = json.dumps({"zh": ZH, "sort": SORT, "icons": icons(), "tools": result, "claudes": claudes, "terminals": claude_tabs()[1]}, ensure_ascii=False)
+try:
+    with open(f"{CACHE}/last.{os.getpid()}", "w") as f:
+        f.write(answer)
+    os.replace(f.name, CACHE + "/last.json")
+except OSError:
+    pass
+print(answer)

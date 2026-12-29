@@ -31,7 +31,7 @@ export default class QuotaBar extends View {
       const out = r.code === 0 ? JSON.parse(r.stdout) : null;
       this.usage = out?.tools;
       this.claudes = out?.claudes;
-      this.terminals = out?.terminals;
+      this.terminals = out?.terminals ?? this.terminals;  // no answer this time: keep the last map
       // other mods (a tab strip, say) can colour a terminal by its account: {terminal: config dir}
       if (out?.terminals && JSON.stringify(shared("claude.accounts")) !== JSON.stringify(out.terminals)) setShared("claude.accounts", out.terminals);
       // and show what is left (shared.json: quota.left), without e-mail addresses or chat names
